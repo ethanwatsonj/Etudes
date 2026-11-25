@@ -1,7 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { IPC, type EtudesApi } from '../../src/lib/ipc'
+import { IPC, type DataChangeKind, type EtudesApi } from '../../src/lib/ipc'
 import type { DiaryUpsertInput } from '../../src/types/diary'
 import type { CalorieQuickAdd } from '../../src/types/calories'
+import type { TagalogProfile, TagalogProgressEvent, TagalogResourceInput } from '../../src/types/tagalog'
 
 const api: EtudesApi = {
   prefsGet: () => ipcRenderer.invoke(IPC.prefsGet),
@@ -18,8 +19,19 @@ const api: EtudesApi = {
   caloriesAdd: (date: string, entry: CalorieQuickAdd) =>
     ipcRenderer.invoke(IPC.caloriesAdd, date, entry),
   caloriesDelete: (date: string, id: string) => ipcRenderer.invoke(IPC.caloriesDelete, date, id),
+  tagalogGetProfile: () => ipcRenderer.invoke(IPC.tagalogGetProfile),
+  tagalogSaveProfile: (input: Partial<TagalogProfile>) =>
+    ipcRenderer.invoke(IPC.tagalogSaveProfile, input),
+  tagalogListResources: () => ipcRenderer.invoke(IPC.tagalogListResources),
+  tagalogUpsertResource: (input: TagalogResourceInput) =>
+    ipcRenderer.invoke(IPC.tagalogUpsertResource, input),
+  tagalogListCards: () => ipcRenderer.invoke(IPC.tagalogListCards),
+  tagalogListReading: () => ipcRenderer.invoke(IPC.tagalogListReading),
+  tagalogListProgress: (limit?: number) => ipcRenderer.invoke(IPC.tagalogListProgress, limit),
+  tagalogAppendProgress: (event: TagalogProgressEvent) =>
+    ipcRenderer.invoke(IPC.tagalogAppendProgress, event),
   onDataChanged: (cb) => {
-    const listener = (_event: Electron.IpcRendererEvent, payload: { kind: 'diary' | 'calories' | 'meta' }) =>
+    const listener = (_event: Electron.IpcRendererEvent, payload: { kind: DataChangeKind }) =>
       cb(payload)
     ipcRenderer.on(IPC.dataChanged, listener)
     return () => ipcRenderer.removeListener(IPC.dataChanged, listener)

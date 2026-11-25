@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { isElectron, TRAFFIC_LIGHT_PAD_LEFT } from '@/lib/platform'
 
-export type ShellModule = 'diary' | 'calories' | 'settings'
+export type ShellModule = 'diary' | 'calories' | 'tagalog' | 'settings'
 
 interface ShellProps {
   module: ShellModule
@@ -14,6 +14,7 @@ interface ShellProps {
 const NAV: { id: ShellModule; label: string }[] = [
   { id: 'diary', label: 'Diary' },
   { id: 'calories', label: 'Calories' },
+  { id: 'tagalog', label: 'Tagalog' },
   { id: 'settings', label: 'Settings' }
 ]
 

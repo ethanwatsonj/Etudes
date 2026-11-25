@@ -3,6 +3,7 @@ import { Onboarding } from '@/shell/onboarding'
 import { SettingsView, Shell, type ShellModule } from '@/shell/Shell'
 import { DiaryView } from '@/modules/diary/DiaryView'
 import { CaloriesView } from '@/modules/calories/CaloriesView'
+import { TagalogView } from '@/modules/tagalog/TagalogView'
 
 type BootState =
   | { status: 'loading' }
@@ -64,6 +65,7 @@ export default function App(): React.JSX.Element {
     <Shell module={module} onNavigate={setModule} dataRoot={boot.dataRoot}>
       {module === 'diary' ? <DiaryView /> : null}
       {module === 'calories' ? <CaloriesView /> : null}
+      {module === 'tagalog' ? <TagalogView /> : null}
       {module === 'settings' ? (
         <SettingsView
           dataRoot={boot.dataRoot}

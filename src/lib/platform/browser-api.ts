@@ -1,19 +1,36 @@
-import { caloriesRelativePath, diaryRelativePath } from '@/lib/paths'
+import {
+  caloriesRelativePath,
+  diaryRelativePath,
+  tagalogResourcesDir
+} from '@/lib/paths'
 import { todayISODate } from '@/lib/utils'
-import type { EtudesApi, EtudesMeta, EtudesPrefs } from '@/lib/ipc'
+import type { DataChangeKind, EtudesApi, EtudesMeta, EtudesPrefs } from '@/lib/ipc'
 import type { DiaryEntry, DiaryListItem, DiaryUpsertInput } from '@/types/diary'
 import type { CalorieDayLog, CalorieEntry, CalorieQuickAdd } from '@/types/calories'
+import type {
+  TagalogProfile,
+  TagalogProgressEvent,
+  TagalogReading,
+  TagalogResource,
+  TagalogResourceInput,
+  TagalogVocabCard
+} from '@/types/tagalog'
 
 const STORAGE_KEY = 'etudes.web.v1'
 export const BROWSER_DATA_ROOT = 'browser://etudes-data'
-
-type DataKind = 'diary' | 'calories' | 'meta'
 
 interface BrowserStore {
   prefs: EtudesPrefs
   meta: EtudesMeta | null
   diary: Record<string, DiaryEntry>
   calories: Record<string, CalorieDayLog>
+  tagalog: {
+    profile: TagalogProfile
+    resources: Record<string, TagalogResource>
+    cards: TagalogVocabCard[]
+    reading: Record<string, TagalogReading>
+    progress: TagalogProgressEvent[]
+  }
 }
 
 function nowIso(): string {
@@ -26,6 +43,36 @@ function emptyMeta(): EtudesMeta {
     app: 'etudes',
     createdAt: nowIso(),
     lastOpenedAt: nowIso()
+  }
+}
+
+function defaultProfile(): TagalogProfile {
+  return {
+    schemaVersion: 1,
+    language: 'tl',
+    displayName: 'Tagalog',
+    level: {
+      cefr: 'A1',
+      selfLabel: 'beginner'
+    },
+    goals: ['Hold a short grocery conversation', 'Read kids’ stories with light gloss'],
+    focus: ['everyday phrases', 'listening comprehension'],
+    prefs: {
+      dailyMinutesTarget: 15,
+      romanization: true,
+      voiceWhenAvailable: true
+    },
+    updatedAt: nowIso()
+  }
+}
+
+function emptyTagalog(): BrowserStore['tagalog'] {
+  return {
+    profile: defaultProfile(),
+    resources: {},
+    cards: [],
+    reading: {},
+    progress: []
   }
 }
 
@@ -50,11 +97,32 @@ function seedStore(): BrowserStore {
     }
   }
 
+  const sampleResource: TagalogResource = {
+    path: `${tagalogResourcesDir()}/res_sample_open_lessons.md`,
+    filename: 'res_sample_open_lessons.md',
+    frontmatter: {
+      id: 'res_sample_open_lessons',
+      title: 'Sample open lesson index',
+      url: 'https://example.org/tagalog/',
+      license: 'unknown',
+      kind: 'course',
+      level: 'A1',
+      tags: ['beginner', 'annotate'],
+      addedAt: today,
+      lastCheckedAt: null
+    },
+    body: 'Browser mock resource — replace with real free materials under the data root.\n'
+  }
+
   return {
     prefs: { dataRoot: BROWSER_DATA_ROOT },
     meta: emptyMeta(),
     diary: { [today]: sample },
-    calories: {}
+    calories: {},
+    tagalog: {
+      ...emptyTagalog(),
+      resources: { [sampleResource.frontmatter.id]: sampleResource }
+    }
   }
 }
 
@@ -64,6 +132,9 @@ function loadStore(): BrowserStore {
     if (!raw) return seedStore()
     const parsed = JSON.parse(raw) as BrowserStore
     if (!parsed?.prefs || !parsed.diary || !parsed.calories) return seedStore()
+    if (!parsed.tagalog) {
+      parsed.tagalog = emptyTagalog()
+    }
     return parsed
   } catch {
     return seedStore()
@@ -93,19 +164,29 @@ function toListItem(entry: DiaryEntry): DiaryListItem {
   }
 }
 
+function slugify(input: string): string {
+  return (
+    input
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 48) || 'resource'
+  )
+}
+
 /**
  * In-memory / localStorage EtudesApi for `npm run dev:web`.
- * Enough for diary + shell annotate; not a real filesystem.
+ * Enough for diary + shell + tagalog annotate; not a real filesystem.
  */
 export function createBrowserEtudesApi(): EtudesApi {
   let store = loadStore()
-  const listeners = new Set<(payload: { kind: DataKind }) => void>()
+  const listeners = new Set<(payload: { kind: DataChangeKind }) => void>()
 
   function persist(): void {
     saveStore(store)
   }
 
-  function emit(kind: DataKind): void {
+  function emit(kind: DataChangeKind): void {
     listeners.forEach((cb) => cb({ kind }))
   }
 
@@ -134,6 +215,7 @@ export function createBrowserEtudesApi(): EtudesApi {
       if (!store.prefs.dataRoot) {
         store.prefs = { dataRoot: BROWSER_DATA_ROOT }
       }
+      if (!store.tagalog) store.tagalog = emptyTagalog()
       const meta = touchMeta()
       persist()
       return { ok: true as const, dataRoot: store.prefs.dataRoot!, meta }
@@ -216,7 +298,89 @@ export function createBrowserEtudesApi(): EtudesApi {
       return updated
     },
 
-    onDataChanged: (cb: (payload: { kind: DataKind }) => void) => {
+    tagalogGetProfile: async () => {
+      if (!store.tagalog) store.tagalog = emptyTagalog()
+      return { ...store.tagalog.profile }
+    },
+
+    tagalogSaveProfile: async (input) => {
+      if (!store.tagalog) store.tagalog = emptyTagalog()
+      const current = store.tagalog.profile
+      store.tagalog.profile = {
+        ...current,
+        ...input,
+        schemaVersion: 1,
+        language: 'tl',
+        level: { ...current.level, ...(input.level ?? {}) },
+        prefs: { ...current.prefs, ...(input.prefs ?? {}) },
+        goals: input.goals ?? current.goals,
+        focus: input.focus ?? current.focus,
+        updatedAt: nowIso()
+      }
+      persist()
+      emit('tagalog')
+      return store.tagalog.profile
+    },
+
+    tagalogListResources: async () => {
+      if (!store.tagalog) store.tagalog = emptyTagalog()
+      return Object.values(store.tagalog.resources).sort((a, b) =>
+        b.frontmatter.addedAt.localeCompare(a.frontmatter.addedAt)
+      )
+    },
+
+    tagalogUpsertResource: async (input: TagalogResourceInput) => {
+      if (!store.tagalog) store.tagalog = emptyTagalog()
+      const id = input.id?.trim() || `res_${slugify(input.title)}`
+      const existing = store.tagalog.resources[id]
+      const resource: TagalogResource = {
+        path: `${tagalogResourcesDir()}/${id}.md`,
+        filename: `${id}.md`,
+        frontmatter: {
+          id,
+          title: input.title.trim() || id,
+          url: input.url.trim(),
+          license: input.license ?? existing?.frontmatter.license ?? 'unknown',
+          kind: input.kind ?? existing?.frontmatter.kind ?? 'other',
+          level: input.level !== undefined ? input.level : (existing?.frontmatter.level ?? null),
+          tags: input.tags ?? existing?.frontmatter.tags ?? [],
+          addedAt: existing?.frontmatter.addedAt ?? todayISODate(),
+          lastCheckedAt: existing?.frontmatter.lastCheckedAt ?? null
+        },
+        body: (input.notes ?? existing?.body ?? '') + (input.notes || existing?.body ? '\n' : '')
+      }
+      store.tagalog.resources[id] = resource
+      persist()
+      emit('tagalog')
+      return resource
+    },
+
+    tagalogListCards: async () => {
+      if (!store.tagalog) store.tagalog = emptyTagalog()
+      return [...store.tagalog.cards]
+    },
+
+    tagalogListReading: async () => {
+      if (!store.tagalog) store.tagalog = emptyTagalog()
+      return Object.values(store.tagalog.reading).sort((a, b) =>
+        a.frontmatter.title.localeCompare(b.frontmatter.title)
+      )
+    },
+
+    tagalogListProgress: async (limit = 50) => {
+      if (!store.tagalog) store.tagalog = emptyTagalog()
+      return store.tagalog.progress.slice(-limit).reverse()
+    },
+
+    tagalogAppendProgress: async (event: TagalogProgressEvent) => {
+      if (!store.tagalog) store.tagalog = emptyTagalog()
+      store.tagalog.progress.push(event)
+      persist()
+      emit('tagalog')
+      return event
+    },
+
+    onDataChanged: (cb) => {
       listeners.add(cb)
       return () => {
         listeners.delete(cb)

@@ -10,5 +10,34 @@ export function caloriesRelativePath(date: string): string {
   return `calories/logs/${y}/${m}/${date}.jsonl`
 }
 
+export function tagalogProfileRelativePath(): string {
+  return 'tagalog/profile.yaml'
+}
+
+export function tagalogProgressRelativePath(): string {
+  return 'tagalog/progress.jsonl'
+}
+
+export function tagalogVocabRelativePath(): string {
+  return 'tagalog/vocab/cards.jsonl'
+}
+
+export function tagalogResourcesDir(): string {
+  return 'tagalog/resources'
+}
+
+export function tagalogReadingDir(): string {
+  return 'tagalog/reading'
+}
+
+export function tagalogSessionsDir(): string {
+  return 'tagalog/sessions'
+}
+
+export function tagalogSessionRelativePath(date: string): string {
+  const [y, m] = date.split('-')
+  return `tagalog/sessions/${y}/${m}/${date}.md`
+}
+
 export const SUGGESTED_DATA_ROOT =
   '~/Library/Mobile Documents/com~apple~CloudDocs/Etudes/'
