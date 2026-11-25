@@ -18,20 +18,33 @@ export function readPrefs(): EtudesPrefs {
   try {
     const raw = readFileSync(prefsPath(), 'utf8')
     const parsed = JSON.parse(raw) as EtudesPrefs
-    return { dataRoot: parsed.dataRoot ?? null }
+    return {
+      dataRoot: parsed.dataRoot ?? null,
+      icloudRoot: parsed.icloudRoot ?? null
+    }
   } catch {
-    return { dataRoot: null }
+    return { dataRoot: null, icloudRoot: null }
   }
 }
 
 export function writePrefs(prefs: EtudesPrefs): EtudesPrefs {
   mkdirSync(app.getPath('userData'), { recursive: true })
-  writeFileSync(prefsPath(), JSON.stringify(prefs, null, 2), 'utf8')
-  return prefs
+  const next: EtudesPrefs = {
+    dataRoot: prefs.dataRoot ?? null,
+    icloudRoot: prefs.icloudRoot ?? null
+  }
+  writeFileSync(prefsPath(), JSON.stringify(next, null, 2), 'utf8')
+  return next
 }
 
 export function setDataRoot(path: string): EtudesPrefs {
-  return writePrefs({ dataRoot: path })
+  const current = readPrefs()
+  return writePrefs({ ...current, dataRoot: path })
+}
+
+export function setICloudRoot(path: string | null): EtudesPrefs {
+  const current = readPrefs()
+  return writePrefs({ ...current, icloudRoot: path })
 }
 
 export async function pickDataRoot(): Promise<string | null> {
@@ -39,6 +52,22 @@ export async function pickDataRoot(): Promise<string | null> {
     title: 'Choose Etudes data folder',
     defaultPath: readPrefs().dataRoot ?? defaultSuggestedRoot(),
     properties: ['openDirectory', 'createDirectory']
+  })
+  if (result.canceled || result.filePaths.length === 0) return null
+  return result.filePaths[0]
+}
+
+export async function pickICloudRoot(): Promise<string | null> {
+  const defaultCloudDocs = join(
+    homedir(),
+    'Library',
+    'Mobile Documents',
+    'com~apple~CloudDocs'
+  )
+  const result = await dialog.showOpenDialog({
+    title: 'Choose iCloud Drive root',
+    defaultPath: readPrefs().icloudRoot ?? defaultCloudDocs,
+    properties: ['openDirectory']
   })
   if (result.canceled || result.filePaths.length === 0) return null
   return result.filePaths[0]

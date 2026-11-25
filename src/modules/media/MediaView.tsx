@@ -1,22 +1,26 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowRight,
+  ChevronRight,
+  Cloud,
+  CloudOff,
   FileAudio,
   FileVideo,
+  Folder,
   FolderOpen,
+  HardDrive,
   Image as ImageIcon,
-  Images,
-  Sparkles,
-  X
+  Search
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { isElectron } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import type {
-  MediaFilter,
-  MediaItem,
-  MediaKind,
-  MediaOrganizeSuggestion
+  CloudPresence,
+  MediaBrowseResult,
+  MediaEntry,
+  MediaEntryKind,
+  MediaFilter
 } from '@/types/media'
 
 const FILTERS: { id: MediaFilter; label: string }[] = [
@@ -27,61 +31,89 @@ const FILTERS: { id: MediaFilter; label: string }[] = [
 ]
 
 function formatBytes(size: number): string {
+  if (size <= 0) return '—'
   if (size < 1024) return `${size} B`
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
   return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function formatMtime(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit'
-    })
-  } catch {
-    return iso
-  }
-}
-
-function KindGlyph({ kind, className }: { kind: MediaKind; className?: string }): React.JSX.Element {
-  const cls = cn('size-5 text-muted-foreground', className)
+function KindGlyph({
+  kind,
+  className
+}: {
+  kind: MediaEntryKind
+  className?: string
+}): React.JSX.Element {
+  const cls = cn('size-4 shrink-0 text-muted-foreground', className)
+  if (kind === 'folder') return <Folder className={cls} strokeWidth={1.75} aria-hidden />
   if (kind === 'image') return <ImageIcon className={cls} strokeWidth={1.75} aria-hidden />
   if (kind === 'audio') return <FileAudio className={cls} strokeWidth={1.75} aria-hidden />
   return <FileVideo className={cls} strokeWidth={1.75} aria-hidden />
 }
 
-function TilePreview({ item }: { item: MediaItem }): React.JSX.Element {
-  if (item.kind === 'image' && item.url) {
+function CloudBadge({ cloud }: { cloud: CloudPresence }): React.JSX.Element | null {
+  if (cloud === 'local') {
     return (
-      <img
-        src={item.url}
-        alt=""
-        className="h-full w-full object-cover"
-        loading="lazy"
-        draggable={false}
-      />
+      <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground" title="On this Mac">
+        <HardDrive className="size-3" strokeWidth={1.75} aria-hidden />
+        Local
+      </span>
+    )
+  }
+  if (cloud === 'cloud') {
+    return (
+      <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground" title="iCloud only">
+        <Cloud className="size-3" strokeWidth={1.75} aria-hidden />
+        Cloud
+      </span>
     )
   }
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-muted/40">
-      <KindGlyph kind={item.kind} className="size-8" />
-      <span className="px-2 text-center text-[11px] text-muted-foreground">
-        {item.kind === 'audio' ? 'Music' : item.kind === 'video' ? 'Video' : 'Image'}
-      </span>
-    </div>
+    <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground" title="Status unknown">
+      <CloudOff className="size-3" strokeWidth={1.75} aria-hidden />
+    </span>
   )
 }
 
-function PreviewPane({ item }: { item: MediaItem }): React.JSX.Element {
+function PreviewPane({
+  item,
+  ensuring,
+  ensureError,
+  onEnsure
+}: {
+  item: MediaEntry
+  ensuring: boolean
+  ensureError: string | null
+  onEnsure: () => void
+}): React.JSX.Element {
+  if (item.kind === 'folder') {
+    return (
+      <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border bg-muted/20 px-6 py-10 text-center">
+        <FolderOpen className="size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+        <p className="text-sm text-muted-foreground">Open folder to browse</p>
+      </div>
+    )
+  }
+
+  if (item.cloud === 'cloud' && !item.url) {
+    return (
+      <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border bg-muted/20 px-6 py-10 text-center">
+        <Cloud className="size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+        <p className="text-sm text-muted-foreground">Cloud only — download to preview</p>
+        <Button className="min-h-11 md:min-h-10" onClick={onEnsure} disabled={ensuring}>
+          {ensuring ? 'Downloading…' : 'Download & preview'}
+        </Button>
+        {ensureError ? <p className="text-sm text-destructive">{ensureError}</p> : null}
+      </div>
+    )
+  }
+
   if (item.kind === 'image' && item.url) {
     return (
       <img
         src={item.url}
         alt={item.name}
-        className="max-h-[min(52vh,420px)] w-full rounded-md object-contain bg-muted/30"
+        className="max-h-[min(52vh,420px)] w-full rounded-md bg-muted/30 object-contain"
       />
     )
   }
@@ -102,235 +134,238 @@ function PreviewPane({ item }: { item: MediaItem }): React.JSX.Element {
       />
     )
   }
+
   return (
     <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border bg-muted/20 px-6 py-10 text-center">
       <KindGlyph kind={item.kind} className="size-10" />
-      <p className="text-sm text-muted-foreground">
-        Preview unavailable here — open the file in Finder.
-      </p>
-    </div>
-  )
-}
-
-interface SuggestSheetProps {
-  suggestion: MediaOrganizeSuggestion
-  busy: boolean
-  applyError: string | null
-  titleId: string
-  onDismiss: () => void
-  onAccept: () => void
-}
-
-/** Mobile: bottom sheet (More-aware). Desktop: centered card. Propose-only until Accept. */
-function SuggestSheet({
-  suggestion,
-  busy,
-  applyError,
-  titleId,
-  onDismiss,
-  onAccept
-}: SuggestSheetProps): React.JSX.Element {
-  const unchanged = suggestion.path === suggestion.suggestedPath
-
-  return (
-    <div className="fixed inset-0 z-50" role="presentation">
-      <button
-        type="button"
-        aria-label="Dismiss suggestion"
-        className="absolute inset-0 cursor-pointer bg-foreground/25"
-        onClick={onDismiss}
-        disabled={busy}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className={cn(
-          'absolute inset-x-0 bottom-0 flex max-h-[85%] flex-col',
-          'rounded-t-xl border border-border bg-card shadow-lg',
-          'pb-[env(safe-area-inset-bottom)]',
-          'md:inset-auto md:left-1/2 md:top-1/2 md:w-full md:max-w-md',
-          'md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:pb-0'
-        )}
-      >
-        <div className="flex flex-col items-center pt-2.5 md:hidden">
-          <div className="h-1 w-9 rounded-full bg-border" aria-hidden />
-        </div>
-        <div className="flex w-full items-start justify-between gap-3 px-4 pb-2 pt-3 md:px-5 md:pt-5">
-          <div className="min-w-0 space-y-1">
-            <h2 id={titleId} className="text-sm font-semibold tracking-tight text-foreground">
-              Organize suggestion
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              {suggestion.provider === 'ai' ? 'AI proposal' : 'Heuristic proposal'} — nothing
-              moves until you Accept.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="cursor-pointer rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-            onClick={onDismiss}
-            disabled={busy}
-            aria-label="Close"
-          >
-            <X className="size-4" strokeWidth={1.75} aria-hidden />
-          </button>
-        </div>
-
-        <div className="min-h-0 flex-1 space-y-3 overflow-auto px-4 pb-3 md:px-5">
-          <div className="space-y-2 rounded-md border border-border bg-muted/20 p-3">
-            <p className="break-all font-mono text-[11px] text-muted-foreground">{suggestion.path}</p>
-            <div className="flex items-center gap-2 text-muted-foreground">
-              <ArrowRight className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
-              <span className="sr-only">to</span>
-            </div>
-            <p className="break-all font-mono text-[12px] font-medium text-foreground">
-              {suggestion.suggestedPath}
-            </p>
-          </div>
-          {suggestion.rationale ? (
-            <p className="text-sm leading-relaxed text-muted-foreground">{suggestion.rationale}</p>
-          ) : null}
-          {unchanged ? (
-            <p className="text-xs text-muted-foreground">Path unchanged — Accept keeps the file as-is.</p>
-          ) : null}
-          {applyError ? <p className="text-sm text-destructive">{applyError}</p> : null}
-        </div>
-
-        <div className="flex gap-2 border-t border-border px-4 py-3 md:px-5 md:py-4">
-          <Button
-            variant="secondary"
-            className="min-h-11 flex-1 md:min-h-10"
-            onClick={onDismiss}
-            disabled={busy}
-          >
-            Dismiss
-          </Button>
-          <Button className="min-h-11 flex-1 md:min-h-10" onClick={onAccept} disabled={busy}>
-            {busy ? 'Applying…' : 'Accept'}
-          </Button>
-        </div>
-      </div>
+      <p className="text-sm text-muted-foreground">Preview unavailable</p>
+      {ensureError ? <p className="text-sm text-destructive">{ensureError}</p> : null}
     </div>
   )
 }
 
 export function MediaView(): React.JSX.Element {
   const electron = isElectron()
-  const suggestTitleId = useId()
+  const searchRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+
   const [filter, setFilter] = useState<MediaFilter>('all')
-  const [items, setItems] = useState<MediaItem[]>([])
-  const [rootRelative, setRootRelative] = useState('media')
+  const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [relativePath, setRelativePath] = useState('')
+  const [browse, setBrowse] = useState<MediaBrowseResult | null>(null)
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-  const [suggestBusy, setSuggestBusy] = useState(false)
-  const [applyBusy, setApplyBusy] = useState(false)
-  const [suggestion, setSuggestion] = useState<MediaOrganizeSuggestion | null>(null)
-  const [applyError, setApplyError] = useState<string | null>(null)
-  const [suggestError, setSuggestError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [ensuring, setEnsuring] = useState(false)
+  const [ensureError, setEnsureError] = useState<string | null>(null)
+  const [focusIndex, setFocusIndex] = useState(0)
 
-  const refresh = useCallback(async (nextFilter: MediaFilter) => {
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedQuery(query.trim()), 120)
+    return () => window.clearTimeout(t)
+  }, [query])
+
+  const refresh = useCallback(async () => {
     setLoading(true)
+    setError(null)
     try {
-      const result = await window.etudes.mediaList(nextFilter)
-      setItems(result.items)
-      setRootRelative(result.rootRelative)
-      setSelectedPath((prev) => {
-        if (prev && result.items.some((item) => item.path === prev)) return prev
-        return result.items[0]?.path ?? null
+      const result = await window.etudes.mediaBrowse({
+        path: relativePath,
+        filter,
+        query: debouncedQuery
       })
+      setBrowse(result)
+      setSelectedPath((prev) => {
+        if (prev && result.entries.some((e) => e.path === prev)) return prev
+        return result.entries[0]?.path ?? null
+      })
+      setFocusIndex(0)
+    } catch (err) {
+      setBrowse(null)
+      setError(err instanceof Error ? err.message : 'Could not browse')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [relativePath, filter, debouncedQuery])
 
   useEffect(() => {
-    void refresh(filter)
-  }, [filter, refresh])
+    void refresh()
+  }, [refresh])
+
+  const entries = browse?.entries ?? []
+  const selected = useMemo(
+    () => entries.find((item) => item.path === selectedPath) ?? null,
+    [entries, selectedPath]
+  )
 
   useEffect(() => {
-    return window.etudes.onDataChanged((payload) => {
-      if (payload.kind === 'media') void refresh(filter)
-    })
-  }, [filter, refresh])
+    setEnsureError(null)
+  }, [selectedPath])
+
+  const openFolder = (path: string): void => {
+    setRelativePath(path)
+    setQuery('')
+    setSelectedPath(null)
+  }
+
+  const goUp = (): void => {
+    if (!relativePath) return
+    const parts = relativePath.split('/')
+    parts.pop()
+    openFolder(parts.join('/'))
+  }
+
+  const ensurePath = async (path: string): Promise<void> => {
+    const entry = entries.find((e) => e.path === path)
+    if (!entry || entry.kind === 'folder') return
+    setEnsuring(true)
+    setEnsureError(null)
+    try {
+      const result = await window.etudes.mediaEnsure(path)
+      if (!result.ok) {
+        setEnsureError(result.reason ?? 'Download failed')
+        return
+      }
+      setBrowse((prev) => {
+        if (!prev) return prev
+        return {
+          ...prev,
+          entries: prev.entries.map((row) =>
+            row.path === path
+              ? { ...row, cloud: result.cloud, url: result.url ?? row.url }
+              : row
+          )
+        }
+      })
+    } catch (err) {
+      setEnsureError(err instanceof Error ? err.message : 'Download failed')
+    } finally {
+      setEnsuring(false)
+    }
+  }
+
+  const activateEntry = (entry: MediaEntry): void => {
+    if (entry.kind === 'folder') {
+      openFolder(entry.path)
+      return
+    }
+    setSelectedPath(entry.path)
+    if (entry.cloud === 'cloud' && !entry.url) {
+      void ensurePath(entry.path)
+    }
+  }
 
   useEffect(() => {
-    if (!suggestion) return
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !applyBusy) {
-        setSuggestion(null)
-        setApplyError(null)
+      const target = event.target as HTMLElement | null
+      const typing =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.isContentEditable
+
+      if (event.key === '/' && !typing) {
+        event.preventDefault()
+        searchRef.current?.focus()
+        searchRef.current?.select()
+        return
+      }
+
+      if (event.key === 'Escape') {
+        if (query) {
+          setQuery('')
+          return
+        }
+        if (document.activeElement === searchRef.current) {
+          searchRef.current?.blur()
+          return
+        }
+        goUp()
+        return
+      }
+
+      if (typing && event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Enter') {
+        return
+      }
+
+      if (event.key === 'Backspace' && !typing && relativePath) {
+        event.preventDefault()
+        goUp()
+        return
+      }
+
+      if (entries.length === 0) return
+
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        setFocusIndex((i) => {
+          const next = Math.min(i + 1, entries.length - 1)
+          setSelectedPath(entries[next]?.path ?? null)
+          return next
+        })
+        return
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        setFocusIndex((i) => {
+          const next = Math.max(i - 1, 0)
+          setSelectedPath(entries[next]?.path ?? null)
+          return next
+        })
+        return
+      }
+      if (event.key === 'Enter') {
+        const entry = entries[focusIndex]
+        if (!entry) return
+        event.preventDefault()
+        if (entry.kind === 'folder') openFolder(entry.path)
+        else setSelectedPath(entry.path)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [suggestion, applyBusy])
+    // goUp/openFolder are stable enough via relativePath; avoid stale entries
+  }, [entries, focusIndex, query, relativePath])
 
-  const selected = useMemo(
-    () => items.find((item) => item.path === selectedPath) ?? null,
-    [items, selectedPath]
-  )
-
-  const runSuggest = async (): Promise<void> => {
-    if (!selected) return
-    setSuggestBusy(true)
-    setSuggestError(null)
-    setApplyError(null)
-    try {
-      const next = await window.etudes.mediaOrganizeSuggest(selected.path)
-      if (!next) {
-        setSuggestError('No suggestion for this file.')
-        return
-      }
-      setSuggestion(next)
-    } catch (err) {
-      setSuggestError(err instanceof Error ? err.message : 'Suggest failed')
-    } finally {
-      setSuggestBusy(false)
-    }
-  }
-
-  const dismissSuggest = async (): Promise<void> => {
-    if (applyBusy) return
-    await window.etudes.mediaOrganizeDismiss()
-    setSuggestion(null)
-    setApplyError(null)
-  }
-
-  const acceptSuggest = async (): Promise<void> => {
-    if (!suggestion) return
-    setApplyBusy(true)
-    setApplyError(null)
-    try {
-      const result = await window.etudes.mediaOrganizeApply(suggestion)
-      if (!result.ok) {
-        setApplyError(result.reason)
-        return
-      }
-      setSuggestion(null)
-      setSelectedPath(result.path)
-      await refresh(filter)
-    } catch (err) {
-      setApplyError(err instanceof Error ? err.message : 'Apply failed')
-    } finally {
-      setApplyBusy(false)
-    }
-  }
+  useEffect(() => {
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-index="${focusIndex}"]`)
+    el?.scrollIntoView({ block: 'nearest' })
+  }, [focusIndex])
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:gap-6 md:p-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 md:gap-5 md:p-8">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="text-xl font-semibold tracking-tight">Media</h2>
         {electron ? (
           <Button
             variant="outline"
             className="min-h-11 w-full shrink-0 sm:w-auto md:min-h-10"
-            onClick={() => void window.etudes.openDataRoot()}
+            onClick={() => {
+              if (selected) void window.etudes.mediaReveal(selected.path)
+              else if (browse) void window.etudes.mediaReveal(browse.relativePath)
+            }}
+            disabled={!browse}
           >
             <FolderOpen className="size-4" strokeWidth={1.75} aria-hidden />
-            Open data root
+            Show in Finder
           </Button>
         ) : null}
+      </div>
+
+      <div className="relative">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          strokeWidth={1.75}
+          aria-hidden
+        />
+        <Input
+          ref={searchRef}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Filter by name…"
+          className="min-h-11 pl-9 md:min-h-10"
+          aria-label="Filter files"
+        />
       </div>
 
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Media type">
@@ -354,55 +389,106 @@ export function MediaView(): React.JSX.Element {
         ))}
       </div>
 
+      {browse ? (
+        <nav
+          className="flex flex-wrap items-center gap-0.5 text-sm text-muted-foreground"
+          aria-label="Path"
+        >
+          {browse.breadcrumbs.map((crumb, index) => {
+            const last = index === browse.breadcrumbs.length - 1
+            return (
+              <span key={crumb.path || 'root'} className="inline-flex items-center gap-0.5">
+                {index > 0 ? (
+                  <ChevronRight className="size-3.5 shrink-0 opacity-60" strokeWidth={1.75} aria-hidden />
+                ) : null}
+                <button
+                  type="button"
+                  className={cn(
+                    'cursor-pointer rounded-sm px-1.5 py-0.5 transition-colors',
+                    last
+                      ? 'font-medium text-foreground'
+                      : 'hover:bg-muted hover:text-foreground'
+                  )}
+                  onClick={() => openFolder(crumb.path)}
+                  disabled={last}
+                >
+                  {crumb.name}
+                </button>
+              </span>
+            )
+          })}
+        </nav>
+      ) : null}
+
       {loading ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : items.length === 0 ? (
+      ) : error ? (
+        <div className="rounded-md border border-dashed border-border px-6 py-10 text-center">
+          <p className="text-sm text-destructive">{error}</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Set an iCloud Drive folder in Settings if the default path is missing.
+          </p>
+        </div>
+      ) : entries.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border px-6 py-14 text-center">
-          <Images className="size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden />
-          <div className="max-w-sm space-y-1">
-            <p className="text-sm font-medium">No media yet</p>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              Drop files into{' '}
-              <span className="font-mono text-[12px]">
-                {rootRelative}/images
-              </span>
-              ,{' '}
-              <span className="font-mono text-[12px]">music</span>, or{' '}
-              <span className="font-mono text-[12px]">videos</span>. Nested folders are fine.
-            </p>
-          </div>
+          <Folder className="size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+          <p className="text-sm font-medium">Nothing here</p>
+          <p className="max-w-sm text-sm text-muted-foreground">
+            {debouncedQuery
+              ? 'No matches in this folder.'
+              : filter === 'all'
+                ? 'Empty folder.'
+                : 'No matching media in this folder.'}
+          </p>
         </div>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)] lg:gap-6">
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-6">
           <div
-            className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3"
-            role="list"
-            aria-label="Media files"
+            ref={listRef}
+            className="overflow-hidden rounded-md border border-border bg-card"
+            role="listbox"
+            aria-label="Files and folders"
           >
-            {items.map((item) => {
-              const active = item.path === selectedPath
+            {entries.map((entry, index) => {
+              const active = entry.path === selectedPath
+              const focused = index === focusIndex
               return (
                 <button
-                  key={item.path}
+                  key={entry.path}
                   type="button"
-                  role="listitem"
+                  role="option"
+                  aria-selected={active}
+                  data-index={index}
                   className={cn(
-                    'group flex cursor-pointer flex-col overflow-hidden rounded-md border text-left transition-colors',
-                    active
-                      ? 'border-foreground/25 bg-muted/40'
-                      : 'border-border bg-card hover:border-foreground/15 hover:bg-muted/20'
+                    'flex w-full cursor-pointer items-center gap-3 border-b border-border px-3 py-2.5 text-left last:border-b-0',
+                    'transition-colors',
+                    active || focused ? 'bg-muted/50' : 'hover:bg-muted/30'
                   )}
-                  onClick={() => setSelectedPath(item.path)}
+                  onClick={() => {
+                    setFocusIndex(index)
+                    setSelectedPath(entry.path)
+                  }}
+                  onDoubleClick={() => activateEntry(entry)}
                 >
-                  <div className="aspect-square w-full overflow-hidden bg-muted/30">
-                    <TilePreview item={item} />
+                  <KindGlyph kind={entry.kind} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium leading-snug">{entry.name}</p>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <CloudBadge cloud={entry.cloud} />
+                      {entry.kind !== 'folder' ? (
+                        <span className="text-[11px] text-muted-foreground">
+                          {formatBytes(entry.size)}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
-                  <div className="space-y-0.5 px-2.5 py-2">
-                    <p className="truncate text-sm font-medium leading-snug">{item.name}</p>
-                    <p className="truncate text-[11px] text-muted-foreground">
-                      {formatBytes(item.size)}
-                    </p>
-                  </div>
+                  {entry.kind === 'folder' ? (
+                    <ChevronRight
+                      className="size-4 shrink-0 text-muted-foreground"
+                      strokeWidth={1.75}
+                      aria-hidden
+                    />
+                  ) : null}
                 </button>
               )
             })}
@@ -411,27 +497,47 @@ export function MediaView(): React.JSX.Element {
           <aside className="min-w-0 space-y-4 rounded-md border border-border bg-card p-4">
             {selected ? (
               <>
-                <PreviewPane item={selected} />
+                <PreviewPane
+                  item={selected}
+                  ensuring={ensuring}
+                  ensureError={ensureError}
+                  onEnsure={() => void ensurePath(selected.path)}
+                />
                 <div className="space-y-1">
                   <p className="truncate text-sm font-medium" title={selected.name}>
                     {selected.name}
                   </p>
                   <p className="break-all font-mono text-[11px] text-muted-foreground">
-                    {selected.path}
+                    {selected.path || 'iCloud Drive'}
                   </p>
-                  <p className="text-xs text-muted-foreground">
-                    {selected.kind} · {formatBytes(selected.size)} · {formatMtime(selected.mtime)}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <CloudBadge cloud={selected.cloud} />
+                    {selected.kind !== 'folder' ? (
+                      <span>
+                        {selected.kind} · {formatBytes(selected.size)}
+                      </span>
+                    ) : (
+                      <span>folder</span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Button
-                    className="min-h-11 w-full md:min-h-10"
-                    onClick={() => void runSuggest()}
-                    disabled={suggestBusy}
-                  >
-                    <Sparkles className="size-4" strokeWidth={1.75} aria-hidden />
-                    {suggestBusy ? 'Suggesting…' : 'Suggest organize'}
-                  </Button>
+                  {selected.kind === 'folder' ? (
+                    <Button
+                      className="min-h-11 w-full md:min-h-10"
+                      onClick={() => openFolder(selected.path)}
+                    >
+                      Open folder
+                    </Button>
+                  ) : selected.cloud === 'cloud' && !selected.url ? (
+                    <Button
+                      className="min-h-11 w-full md:min-h-10"
+                      onClick={() => void ensurePath(selected.path)}
+                      disabled={ensuring}
+                    >
+                      {ensuring ? 'Downloading…' : 'Download & preview'}
+                    </Button>
+                  ) : null}
                   {electron ? (
                     <Button
                       variant="secondary"
@@ -442,13 +548,9 @@ export function MediaView(): React.JSX.Element {
                     </Button>
                   ) : (
                     <p className="text-xs leading-relaxed text-muted-foreground">
-                      Browser annotate uses mock placeholders — Accept still updates the mock
-                      library.
+                      Web preview uses a mock iCloud tree — Electron sees real Drive.
                     </p>
                   )}
-                  {suggestError ? (
-                    <p className="text-sm text-destructive">{suggestError}</p>
-                  ) : null}
                 </div>
               </>
             ) : (
@@ -457,17 +559,6 @@ export function MediaView(): React.JSX.Element {
           </aside>
         </div>
       )}
-
-      {suggestion ? (
-        <SuggestSheet
-          suggestion={suggestion}
-          busy={applyBusy}
-          applyError={applyError}
-          titleId={suggestTitleId}
-          onDismiss={() => void dismissSuggest()}
-          onAccept={() => void acceptSuggest()}
-        />
-      ) : null}
     </div>
   )
 }

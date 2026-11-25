@@ -11,12 +11,18 @@ import type {
 import type { ConnectionProviderId } from '../../src/types/connections'
 import type { SecretSlotId } from '../../src/types/secrets'
 import type { TagalogProfile, TagalogProgressEvent, TagalogResourceInput } from '../../src/types/tagalog'
-import type { MediaFilter, MediaOrganizeSuggestion } from '../../src/types/media'
+import type {
+  MediaBrowseInput,
+  MediaFilter,
+  MediaOrganizeSuggestion
+} from '../../src/types/media'
 
 const api: EtudesApi = {
   prefsGet: () => ipcRenderer.invoke(IPC.prefsGet),
   prefsSetDataRoot: (path: string) => ipcRenderer.invoke(IPC.prefsSetDataRoot, path),
+  prefsSetICloudRoot: (path: string | null) => ipcRenderer.invoke(IPC.prefsSetICloudRoot, path),
   pickDataRoot: () => ipcRenderer.invoke(IPC.pickDataRoot),
+  pickICloudRoot: () => ipcRenderer.invoke(IPC.pickICloudRoot),
   getSuggestedDataRoot: () => ipcRenderer.invoke(IPC.getSuggestedDataRoot),
   ensureDataRoot: () => ipcRenderer.invoke(IPC.ensureDataRoot),
   openDataRoot: () => ipcRenderer.invoke(IPC.openDataRoot),
@@ -56,6 +62,9 @@ const api: EtudesApi = {
   tagalogListProgress: (limit?: number) => ipcRenderer.invoke(IPC.tagalogListProgress, limit),
   tagalogAppendProgress: (event: TagalogProgressEvent) =>
     ipcRenderer.invoke(IPC.tagalogAppendProgress, event),
+  mediaBrowse: (input?: MediaBrowseInput) => ipcRenderer.invoke(IPC.mediaBrowse, input),
+  mediaRoot: () => ipcRenderer.invoke(IPC.mediaRoot),
+  mediaEnsure: (relativePath: string) => ipcRenderer.invoke(IPC.mediaEnsure, relativePath),
   mediaList: (filter?: MediaFilter) => ipcRenderer.invoke(IPC.mediaList, filter),
   mediaReveal: (relativePath: string) => ipcRenderer.invoke(IPC.mediaReveal, relativePath),
   mediaOrganizeSuggest: (relativePath: string) =>

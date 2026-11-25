@@ -2,7 +2,11 @@ import { protocol } from 'electron'
 import { createReadStream, existsSync, statSync } from 'fs'
 import { extname } from 'path'
 import { Readable } from 'stream'
-import { MEDIA_SCHEME, resolveMediaAbsolute } from './fs/media-io'
+import {
+  MEDIA_SCHEME,
+  resolveICloudAbsolute,
+  resolveMediaAbsolute
+} from './fs/media-io'
 
 const MIME: Record<string, string> = {
   '.jpg': 'image/jpeg',
@@ -23,6 +27,7 @@ const MIME: Record<string, string> = {
   '.ogg': 'audio/ogg',
   '.aiff': 'audio/aiff',
   '.aif': 'audio/aiff',
+  '.caf': 'audio/x-caf',
   '.mp4': 'video/mp4',
   '.mov': 'video/quicktime',
   '.m4v': 'video/x-m4v',
@@ -52,7 +57,6 @@ function relativeFromRequestUrl(requestUrl: string): string | null {
   try {
     const u = new URL(requestUrl)
     if (u.protocol !== `${MEDIA_SCHEME}:`) return null
-    // Host is first path segment for standard schemes: etudes-media://media/images/a.jpg
     const host = decodeURIComponent(u.hostname)
     const rest = u.pathname
       .split('/')
@@ -66,7 +70,18 @@ function relativeFromRequestUrl(requestUrl: string): string | null {
   }
 }
 
-/** Register file handler after app ready. Serves only under `{dataRoot}/media/`. */
+function resolveServableAbsolute(rel: string): string | null {
+  // Prefer iCloud Drive (primary Media browser). Fall back to data-root media/ for organize.
+  const icloud = resolveICloudAbsolute(rel)
+  if (icloud) return icloud
+  try {
+    return resolveMediaAbsolute(rel)
+  } catch {
+    return null
+  }
+}
+
+/** Register file handler after app ready. Serves under iCloud root or `{dataRoot}/media/`. */
 export function registerMediaProtocolHandler(): void {
   protocol.handle(MEDIA_SCHEME, async (request) => {
     const rel = relativeFromRequestUrl(request.url)
@@ -75,9 +90,9 @@ export function registerMediaProtocolHandler(): void {
     }
     let abs: string | null
     try {
-      abs = resolveMediaAbsolute(rel)
+      abs = resolveServableAbsolute(rel)
     } catch {
-      return new Response('Data root not ready', { status: 503 })
+      return new Response('Root not ready', { status: 503 })
     }
     if (!abs || !existsSync(abs)) {
       return new Response('Not found', { status: 404 })
@@ -88,6 +103,7 @@ export function registerMediaProtocolHandler(): void {
         return new Response('Not a file', { status: 404 })
       }
       const mime = MIME[extname(abs).toLowerCase()] ?? 'application/octet-stream'
+      // Streaming a cloud-only file triggers File Provider download for this file only.
       const nodeStream = createReadStream(abs)
       const webStream = Readable.toWeb(nodeStream) as unknown as ReadableStream
       return new Response(webStream, {

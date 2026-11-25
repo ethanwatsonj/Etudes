@@ -1,6 +1,6 @@
 # Etudes
 
-Personal productivity desktop app for macOS (Electron). Modules: accomplishment diary, calorie tracker, Tagalog learning stubs, and a browse-only media library. Data lives as editable files under a folder you choose (typically iCloud Drive).
+Personal productivity desktop app for macOS (Electron). Modules: accomplishment diary, calorie tracker, Tagalog learning stubs, and an iCloud Drive media browser (images / music / videos). Module data lives under a folder you choose (typically iCloud Drive / Etudes); Media browses the whole Drive.
 
 ## Stack
 
@@ -78,10 +78,20 @@ On first launch in Electron, pick a folder (suggested: `~/Library/Mobile Documen
 - Diary: Markdown with YAML frontmatter (`title`, `accomplishments[]`, notes body); session launchers under `diary/sessions/` log back into the day  
 - Calories: JSONL day logs + goals/foods/weights — iPhone calorie-tracker parity (ring, calendar, quick add, My Foods, goals); voice entry later  
 - Tagalog: profile + resources + practice stubs (reading / flashcards / conversation); tutor hooks call the shared AI port (still stubbed until a provider adapter lands)
-- Media: grid under `media/` (images / music / videos by extension); **Suggest organize** proposes rename/move (heuristic today; AI when provider adapter lands) — nothing moves until Accept
+- Media: folder browser over iCloud Drive (`~/Library/Mobile Documents/com~apple~CloudDocs` by default; override in Settings). Lists placeholders without force-downloading; Local / Cloud badges; download-on-preview. Filters: All / Images / Music / Videos + name filter (`/` to focus). Electron only for real FS — web/Vercel uses a mock tree
 - Secrets: Electron `safeStorage` under `userData/secrets/` (never the data root); Settings → API keys stub for `ai.default`
 - Connections: Settings → Connections (above API keys); Google first (Calendar/Drive later). Local stub connect until `ETUDES_GOOGLE_CLIENT_ID` / `VITE_ETUDES_GOOGLE_CLIENT_ID` + real OAuth land
 - AI: provider-agnostic `AiPort` + IPC (`ai:status` / `ai:complete`) — no vendor SDKs yet
+
+## Try Media (iCloud)
+
+```bash
+cd ~/Documents/GitHub/Etudes && git pull && npm run dev
+```
+
+Open **Media** — browse folders, filter Images/Music/Videos, hit `/` to filter by name. Cloud-only files show a Cloud badge; **Download & preview** materializes that file only. Settings → iCloud Drive to override the root.
+
+Web: https://etudes-ebon.vercel.app (or `npm run build:web`) — mock iCloud tree only; use Electron for real Drive.
 
 ## Intentionally deferred
 

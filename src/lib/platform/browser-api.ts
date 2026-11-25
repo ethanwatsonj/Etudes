@@ -35,9 +35,13 @@ import type {
   TagalogVocabCard
 } from '@/types/tagalog'
 import type {
+  MediaBrowseInput,
+  MediaBrowseResult,
+  MediaEntry,
   MediaFilter,
   MediaItem,
-  MediaOrganizeSuggestion
+  MediaOrganizeSuggestion,
+  MediaRootInfo
 } from '@/types/media'
 import { heuristicMediaOrganize } from '@/lib/media-organize'
 import {
@@ -91,6 +95,8 @@ interface BrowserStore {
     progress: TagalogProgressEvent[]
   }
   media: MediaItem[]
+  /** Mock iCloud Drive tree for Media browser. */
+  icloud: MediaEntry[]
 }
 
 function nowIso(): string {
@@ -161,6 +167,8 @@ function svgDataUrl(label: string, fill: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
+const BROWSER_ICLOUD_ROOT = 'browser://iCloud Drive'
+
 function seedMedia(): MediaItem[] {
   const now = nowIso()
   return [
@@ -206,6 +214,151 @@ function seedMedia(): MediaItem[] {
       url: ''
     }
   ]
+}
+
+/** Mock iCloud tree for Vercel / browser annotate — includes cloud-only placeholders. */
+function seedICloudEntries(): MediaEntry[] {
+  const now = nowIso()
+  return [
+    {
+      path: '0_Inbox',
+      name: '0_Inbox',
+      kind: 'folder',
+      size: 0,
+      mtime: now,
+      cloud: 'local'
+    },
+    {
+      path: 'Photos',
+      name: 'Photos',
+      kind: 'folder',
+      size: 0,
+      mtime: now,
+      cloud: 'local'
+    },
+    {
+      path: 'Music',
+      name: 'Music',
+      kind: 'folder',
+      size: 0,
+      mtime: now,
+      cloud: 'cloud'
+    },
+    {
+      path: 'hero-local.png',
+      name: 'hero-local.png',
+      kind: 'image',
+      size: 420,
+      mtime: now,
+      cloud: 'local',
+      url: svgDataUrl('Local', '#8ECCFA')
+    },
+    {
+      path: 'archive-cloud.jpg',
+      name: 'archive-cloud.jpg',
+      kind: 'image',
+      size: 890_000,
+      mtime: now,
+      cloud: 'cloud'
+    },
+    {
+      path: '0_Inbox/snap.png',
+      name: 'snap.png',
+      kind: 'image',
+      size: 380,
+      mtime: now,
+      cloud: 'local',
+      url: svgDataUrl('Snap', '#D4D0C8')
+    },
+    {
+      path: '0_Inbox/voice-memo.m4a',
+      name: 'voice-memo.m4a',
+      kind: 'audio',
+      size: 12_000,
+      mtime: now,
+      cloud: 'cloud'
+    },
+    {
+      path: '0_Inbox/clip.mp4',
+      name: 'clip.mp4',
+      kind: 'video',
+      size: 48_000,
+      mtime: now,
+      cloud: 'local',
+      url: ''
+    },
+    {
+      path: 'Photos/trip',
+      name: 'trip',
+      kind: 'folder',
+      size: 0,
+      mtime: now,
+      cloud: 'local'
+    },
+    {
+      path: 'Photos/trip/beach.png',
+      name: 'beach.png',
+      kind: 'image',
+      size: 510,
+      mtime: now,
+      cloud: 'cloud'
+    },
+    {
+      path: 'Music/demo-tone.mp3',
+      name: 'demo-tone.mp3',
+      kind: 'audio',
+      size: 18_000,
+      mtime: now,
+      cloud: 'cloud'
+    }
+  ]
+}
+
+function parentDir(path: string): string {
+  const idx = path.lastIndexOf('/')
+  return idx < 0 ? '' : path.slice(0, idx)
+}
+
+function browseMockICloud(
+  tree: MediaEntry[],
+  rootLabel: string,
+  input: MediaBrowseInput = {}
+): MediaBrowseResult {
+  const filter = input.filter ?? 'all'
+  const query = (input.query ?? '').trim().toLowerCase()
+  const relativePath = (input.path ?? '').replace(/^\/+|\/+$/g, '')
+
+  const breadcrumbs: { name: string; path: string }[] = [{ name: 'iCloud Drive', path: '' }]
+  if (relativePath) {
+    const parts = relativePath.split('/')
+    let acc = ''
+    for (const part of parts) {
+      acc = acc ? `${acc}/${part}` : part
+      breadcrumbs.push({ name: part, path: acc })
+    }
+  }
+
+  const entries = tree
+    .filter((entry) => parentDir(entry.path) === relativePath)
+    .filter((entry) => {
+      if (entry.kind === 'folder') {
+        return !query || entry.name.toLowerCase().includes(query)
+      }
+      if (filter !== 'all' && entry.kind !== filter) return false
+      return !query || entry.name.toLowerCase().includes(query)
+    })
+    .sort((a, b) => {
+      if (a.kind === 'folder' && b.kind !== 'folder') return -1
+      if (a.kind !== 'folder' && b.kind === 'folder') return 1
+      return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+    })
+
+  return {
+    root: rootLabel,
+    relativePath,
+    breadcrumbs,
+    entries: entries.map((e) => ({ ...e }))
+  }
 }
 
 function seedSessions(): Record<string, DiarySessionDetail> {
@@ -300,7 +453,7 @@ function seedStore(): BrowserStore {
   }
 
   return {
-    prefs: { dataRoot: BROWSER_DATA_ROOT },
+    prefs: { dataRoot: BROWSER_DATA_ROOT, icloudRoot: null },
     meta: emptyMeta(),
     diary: { [today]: sample },
     calories: {},
@@ -310,7 +463,8 @@ function seedStore(): BrowserStore {
       ...emptyTagalog(),
       resources: { [sampleResource.frontmatter.id]: sampleResource }
     },
-    media: seedMedia()
+    media: seedMedia(),
+    icloud: seedICloudEntries()
   }
 }
 
@@ -335,6 +489,12 @@ function loadStore(): BrowserStore {
         const demo = seedMedia().find((m) => m.path === demoPath)
         if (demo) parsed.media.push(demo)
       }
+    }
+    if (!parsed.icloud || parsed.icloud.length === 0) {
+      parsed.icloud = seedICloudEntries()
+    }
+    if (parsed.prefs && parsed.prefs.icloudRoot === undefined) {
+      parsed.prefs = { ...parsed.prefs, icloudRoot: null }
     }
     if (!parsed.calorieExtras) {
       parsed.calorieExtras = defaultCalorieExtras()
@@ -518,10 +678,11 @@ export function createBrowserEtudesApi(): EtudesApi {
 
   // Always start ready for annotate — never leave prefs without a data root.
   if (!store.prefs.dataRoot) {
-    store.prefs = { dataRoot: BROWSER_DATA_ROOT }
+    store.prefs = { dataRoot: BROWSER_DATA_ROOT, icloudRoot: store.prefs.icloudRoot ?? null }
     touchMeta()
     persist()
   }
+  if (!store.icloud) store.icloud = seedICloudEntries()
 
   const api: EtudesApi & { [BROWSER_MOCK_FLAG]: true } = {
     [BROWSER_MOCK_FLAG]: true,
@@ -529,20 +690,29 @@ export function createBrowserEtudesApi(): EtudesApi {
     prefsGet: async () => ({ ...store.prefs }),
 
     prefsSetDataRoot: async (path: string) => {
-      store.prefs = { dataRoot: path }
+      store.prefs = { ...store.prefs, dataRoot: path }
       touchMeta()
       persist()
       emit('meta')
       return { ...store.prefs }
     },
 
+    prefsSetICloudRoot: async (path: string | null) => {
+      store.prefs = { ...store.prefs, icloudRoot: path }
+      persist()
+      emit('media')
+      return { ...store.prefs }
+    },
+
     pickDataRoot: async () => BROWSER_DATA_ROOT,
+
+    pickICloudRoot: async () => BROWSER_ICLOUD_ROOT,
 
     getSuggestedDataRoot: async () => BROWSER_DATA_ROOT,
 
     ensureDataRoot: async () => {
       if (!store.prefs.dataRoot) {
-        store.prefs = { dataRoot: BROWSER_DATA_ROOT }
+        store.prefs = { ...store.prefs, dataRoot: BROWSER_DATA_ROOT }
       }
       if (!store.tagalog) store.tagalog = emptyTagalog()
       const meta = touchMeta()
@@ -918,6 +1088,52 @@ export function createBrowserEtudesApi(): EtudesApi {
       persist()
       emit('tagalog')
       return event
+    },
+
+    mediaBrowse: async (input: MediaBrowseInput = {}) => {
+      if (!store.icloud) store.icloud = seedICloudEntries()
+      const rootLabel = store.prefs.icloudRoot?.trim() || BROWSER_ICLOUD_ROOT
+      return browseMockICloud(store.icloud, rootLabel, input)
+    },
+
+    mediaRoot: async (): Promise<MediaRootInfo> => {
+      const configured = Boolean(store.prefs.icloudRoot?.trim())
+      return {
+        root: store.prefs.icloudRoot?.trim() || BROWSER_ICLOUD_ROOT,
+        defaultRoot: BROWSER_ICLOUD_ROOT,
+        configured
+      }
+    },
+
+    mediaEnsure: async (relativePath: string) => {
+      if (!store.icloud) store.icloud = seedICloudEntries()
+      const idx = store.icloud.findIndex((e) => e.path === relativePath)
+      if (idx < 0) {
+        return { ok: false, path: relativePath, cloud: 'unknown' as const, reason: 'Not found' }
+      }
+      const entry = store.icloud[idx]
+      if (entry.kind === 'folder') {
+        return { ok: false, path: relativePath, cloud: entry.cloud, reason: 'Not a file' }
+      }
+      const url =
+        entry.url ||
+        (entry.kind === 'image' ? svgDataUrl('Cloud', '#C8D9E8') : entry.url)
+      store.icloud[idx] = {
+        ...entry,
+        cloud: 'local',
+        url: url || entry.url
+      }
+      if (entry.kind === 'image' && !store.icloud[idx].url) {
+        store.icloud[idx].url = svgDataUrl('Cloud', '#C8D9E8')
+      }
+      persist()
+      emit('media')
+      return {
+        ok: true,
+        path: relativePath,
+        cloud: 'local',
+        url: store.icloud[idx].url
+      }
     },
 
     mediaList: async (filter: MediaFilter = 'all') => {

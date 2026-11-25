@@ -7,7 +7,11 @@ import type {
   CalorieUpdateInput
 } from '../../src/types/calories'
 import type { DiarySessionCompleteInput } from '../../src/types/diary-sessions'
-import type { MediaFilter, MediaOrganizeSuggestion } from '../../src/types/media'
+import type {
+  MediaBrowseInput,
+  MediaFilter,
+  MediaOrganizeSuggestion
+} from '../../src/types/media'
 import type { ConnectionProviderId } from '../../src/types/connections'
 import type { SecretSlotId } from '../../src/types/secrets'
 import type { TagalogProfile, TagalogProgressEvent, TagalogResourceInput } from '../../src/types/tagalog'
@@ -17,10 +21,12 @@ import {
   getSuggestedDataRoot,
   openDataRootInFinder,
   pickDataRoot,
+  pickICloudRoot,
   readMeta,
   readPrefs,
   requireDataRoot,
-  setDataRoot
+  setDataRoot,
+  setICloudRoot
 } from './fs/data-root'
 import { getDiaryEntry, listDiaryEntries, upsertDiaryEntry } from './fs/diary-io'
 import {
@@ -41,7 +47,14 @@ import {
   updateCalorieEntry,
   upsertSavedFood
 } from './fs/calories-io'
-import { listMedia, resolveMediaAbsolute } from './fs/media-io'
+import {
+  browseMedia,
+  ensureMediaLocal,
+  getMediaRootInfo,
+  listMedia,
+  resolveICloudAbsolute,
+  resolveMediaAbsolute
+} from './fs/media-io'
 import { applyOrganize, suggestOrganize } from './fs/media-organize'
 import {
   connectProvider,
@@ -76,7 +89,10 @@ export function registerIpc(): void {
     return { ...prefs, meta }
   })
 
+  ipcMain.handle(IPC.prefsSetICloudRoot, (_e, path: string | null) => setICloudRoot(path))
+
   ipcMain.handle(IPC.pickDataRoot, async () => pickDataRoot())
+  ipcMain.handle(IPC.pickICloudRoot, async () => pickICloudRoot())
   ipcMain.handle(IPC.getSuggestedDataRoot, () => getSuggestedDataRoot())
 
   ipcMain.handle(IPC.ensureDataRoot, () => {
@@ -157,9 +173,12 @@ export function registerIpc(): void {
     appendTagalogProgress(event)
   )
 
+  ipcMain.handle(IPC.mediaBrowse, (_e, input?: MediaBrowseInput) => browseMedia(input ?? {}))
+  ipcMain.handle(IPC.mediaRoot, () => getMediaRootInfo())
+  ipcMain.handle(IPC.mediaEnsure, (_e, relativePath: string) => ensureMediaLocal(relativePath))
   ipcMain.handle(IPC.mediaList, (_e, filter?: MediaFilter) => listMedia(filter ?? 'all'))
   ipcMain.handle(IPC.mediaReveal, async (_e, relativePath: string) => {
-    const abs = resolveMediaAbsolute(relativePath)
+    const abs = resolveICloudAbsolute(relativePath) ?? resolveMediaAbsolute(relativePath)
     if (!abs) return false
     shell.showItemInFolder(abs)
     return true

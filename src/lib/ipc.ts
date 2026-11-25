@@ -23,10 +23,14 @@ import type {
   TagalogVocabCard
 } from '../types/tagalog'
 import type {
+  MediaBrowseInput,
+  MediaBrowseResult,
+  MediaEnsureResult,
   MediaFilter,
   MediaListResult,
   MediaOrganizeApplyResult,
-  MediaOrganizeSuggestion
+  MediaOrganizeSuggestion,
+  MediaRootInfo
 } from '../types/media'
 import type { AiAvailability, AiCompleteInput, AiCompleteResult } from '../types/ai'
 import type {
@@ -49,6 +53,8 @@ export interface EtudesMeta {
 
 export interface EtudesPrefs {
   dataRoot: string | null
+  /** Optional override for Media browser root; null = default CloudDocs path. */
+  icloudRoot?: string | null
 }
 
 export type DataChangeKind = 'diary' | 'calories' | 'tagalog' | 'media' | 'meta'
@@ -56,7 +62,9 @@ export type DataChangeKind = 'diary' | 'calories' | 'tagalog' | 'media' | 'meta'
 export interface EtudesApi {
   prefsGet: () => Promise<EtudesPrefs>
   prefsSetDataRoot: (path: string) => Promise<EtudesPrefs>
+  prefsSetICloudRoot: (path: string | null) => Promise<EtudesPrefs>
   pickDataRoot: () => Promise<string | null>
+  pickICloudRoot: () => Promise<string | null>
   getSuggestedDataRoot: () => Promise<string>
   ensureDataRoot: () => Promise<{ ok: true; dataRoot: string; meta: EtudesMeta } | { ok: false; reason: string }>
   openDataRoot: () => Promise<boolean>
@@ -87,9 +95,15 @@ export interface EtudesApi {
   tagalogListReading: () => Promise<TagalogReading[]>
   tagalogListProgress: (limit?: number) => Promise<TagalogProgressEvent[]>
   tagalogAppendProgress: (event: TagalogProgressEvent) => Promise<TagalogProgressEvent>
+  /** Folder browse under iCloud Drive (cloud-only aware). */
+  mediaBrowse: (input?: MediaBrowseInput) => Promise<MediaBrowseResult>
+  mediaRoot: () => Promise<MediaRootInfo>
+  /** Download-on-demand for preview/open of a cloud-only file. */
+  mediaEnsure: (relativePath: string) => Promise<MediaEnsureResult>
+  /** Legacy flat list under `{dataRoot}/media/` (organize). */
   mediaList: (filter?: MediaFilter) => Promise<MediaListResult>
   mediaReveal: (relativePath: string) => Promise<boolean>
-  /** Propose rename/move — never writes until mediaOrganizeApply */
+  /** Propose rename/move under data-root media/ — never writes until mediaOrganizeApply */
   mediaOrganizeSuggest: (relativePath: string) => Promise<MediaOrganizeSuggestion | null>
   mediaOrganizeApply: (suggestion: MediaOrganizeSuggestion) => Promise<MediaOrganizeApplyResult>
   mediaOrganizeDismiss: () => Promise<boolean>
@@ -114,7 +128,9 @@ export interface EtudesApi {
 export const IPC = {
   prefsGet: 'prefs:get',
   prefsSetDataRoot: 'prefs:set-data-root',
+  prefsSetICloudRoot: 'prefs:set-icloud-root',
   pickDataRoot: 'prefs:pick-data-root',
+  pickICloudRoot: 'prefs:pick-icloud-root',
   getSuggestedDataRoot: 'prefs:get-suggested-data-root',
   ensureDataRoot: 'prefs:ensure-data-root',
   openDataRoot: 'prefs:open-data-root',
@@ -145,6 +161,9 @@ export const IPC = {
   tagalogListReading: 'tagalog:list-reading',
   tagalogListProgress: 'tagalog:list-progress',
   tagalogAppendProgress: 'tagalog:append-progress',
+  mediaBrowse: 'media:browse',
+  mediaRoot: 'media:root',
+  mediaEnsure: 'media:ensure',
   mediaList: 'media:list',
   mediaReveal: 'media:reveal',
   mediaOrganizeSuggest: 'media:organize-suggest',
