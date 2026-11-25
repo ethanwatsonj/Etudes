@@ -25,7 +25,7 @@ import type {
   DiarySessionTemplate
 } from '@/types/diary-sessions'
 import { registerDiaryFlush } from './diary-flush'
-import { SessionRunner } from './SessionRunner'
+import { SessionRunner, SessionTimerPanel } from './SessionRunner'
 
 function sessionKindIcon(kind: DiarySessionKind): LucideIcon {
   if (kind === 'timer') return Timer
@@ -129,6 +129,11 @@ export function DiaryView(): React.JSX.Element {
   const [sessions, setSessions] = useState<DiarySessionTemplate[]>([])
   const [activeSession, setActiveSession] = useState<DiarySessionDetail | null>(null)
   const [runnerModeId, setRunnerModeId] = useState<string | undefined>(undefined)
+  /** Timer shown inline in the right detail pane (not a modal). */
+  const [panelTimer, setPanelTimer] = useState<{
+    session: DiarySessionDetail
+    mode: DiarySessionMode
+  } | null>(null)
   /** Planned item being fulfilled by the open session runner. */
   const [fulfillingId, setFulfillingId] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
@@ -329,6 +334,12 @@ export function DiaryView(): React.JSX.Element {
         return rest
       })
     )
+    if (fulfillingId === selectedId) {
+      setPanelTimer(null)
+      setFulfillingId(null)
+      setActiveSession(null)
+      setRunnerModeId(undefined)
+    }
     markDirty()
   }
 
@@ -397,8 +408,15 @@ export function DiaryView(): React.JSX.Element {
         return
       }
       setFulfillingId(selectedId)
-      setRunnerModeId(resolved.id)
-      setActiveSession(detail)
+      if (resolved.kind === 'timer') {
+        setActiveSession(null)
+        setRunnerModeId(undefined)
+        setPanelTimer({ session: detail, mode: resolved })
+      } else {
+        setPanelTimer(null)
+        setRunnerModeId(resolved.id)
+        setActiveSession(detail)
+      }
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Could not start')
     } finally {
@@ -412,6 +430,7 @@ export function DiaryView(): React.JSX.Element {
     setFulfillingId(null)
     setActiveSession(null)
     setRunnerModeId(undefined)
+    setPanelTimer(null)
 
     if (saved.date === todayISODate()) {
       const nextItems = saved.frontmatter.accomplishments.filter((item) => item.id !== removeId)
@@ -437,6 +456,13 @@ export function DiaryView(): React.JSX.Element {
     }
     setStatus('Logged to Done')
   }
+
+  useEffect(() => {
+    if (!panelTimer) return
+    if (selectedId && selectedId === fulfillingId) return
+    setPanelTimer(null)
+    setFulfillingId(null)
+  }, [selectedId, panelTimer, fulfillingId])
 
   const planned = accomplishments.filter((item) => !isAccomplishmentDone(item))
   const done = accomplishments.filter((item) => isAccomplishmentDone(item))
@@ -532,6 +558,17 @@ export function DiaryView(): React.JSX.Element {
             <div className="flex w-full flex-col gap-2 pt-8">
               <p className="text-sm text-muted-foreground">Select an item</p>
             </div>
+          ) : panelTimer && fulfillingId === selected.id ? (
+            <SessionTimerPanel
+              date={workingDate}
+              session={panelTimer.session}
+              mode={panelTimer.mode}
+              onClose={() => {
+                setPanelTimer(null)
+                setFulfillingId(null)
+              }}
+              onCompleted={handleSessionCompleted}
+            />
           ) : (
             <SelectedDetail
               item={selected}

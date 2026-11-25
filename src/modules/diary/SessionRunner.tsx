@@ -260,13 +260,27 @@ function ProgressTrack({ value }: { value: number }): React.JSX.Element {
   )
 }
 
+export interface SessionTimerPanelProps {
+  date: string
+  session: DiarySessionDetail
+  mode: DiarySessionMode
+  onClose: () => void
+  onCompleted: (entry: DiaryEntry) => void
+}
+
+/** Simple timer in the Accomplishments detail pane (not a modal). */
+export function SessionTimerPanel(props: SessionTimerPanelProps): React.JSX.Element {
+  return <TimerRunner {...props} layout="panel" />
+}
+
 function TimerRunner({
   date,
   session,
   mode,
   onClose,
   onCompleted,
-  onBack
+  onBack,
+  layout = 'modal'
 }: {
   date: string
   session: DiarySessionDetail
@@ -274,6 +288,7 @@ function TimerRunner({
   onClose: () => void
   onCompleted: (entry: DiaryEntry) => void
   onBack?: () => void
+  layout?: 'modal' | 'panel'
 }): React.JSX.Element {
   const config = modeDuration(session, mode) ?? {
     default: 15,
@@ -338,13 +353,8 @@ function TimerRunner({
   const progress =
     totalSeconds > 0 ? (totalSeconds - Math.max(0, remaining)) / totalSeconds : 0
 
-  return (
-    <RunnerShell
-      title={session.title}
-      subtitle={mode.label}
-      onClose={onClose}
-      onBack={phase === 'setup' ? onBack : undefined}
-    >
+  const body = (
+    <>
       {phase === 'setup' ? (
         <div className="space-y-5">
           <p className="text-sm text-muted-foreground">
@@ -400,7 +410,7 @@ function TimerRunner({
           <div className="py-4 text-center">
             <p
               className={cn(
-                'font-mono text-5xl font-semibold tracking-tight tabular-nums',
+                'font-mono text-5xl font-semibold tabular-nums',
                 phase === 'done' && 'text-muted-foreground',
                 phase === 'paused' && 'opacity-70'
               )}
@@ -472,6 +482,31 @@ function TimerRunner({
           </div>
         </div>
       ) : null}
+    </>
+  )
+
+  if (layout === 'panel') {
+    return (
+      <div className="flex w-full min-w-0 flex-col gap-6">
+        <div className="min-w-0">
+          <p className="text-body-md font-body-md leading-body-md text-foreground">
+            {session.title}
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">{mode.label || 'Timer'}</p>
+        </div>
+        {body}
+      </div>
+    )
+  }
+
+  return (
+    <RunnerShell
+      title={session.title}
+      subtitle={mode.label}
+      onClose={onClose}
+      onBack={phase === 'setup' ? onBack : undefined}
+    >
+      {body}
     </RunnerShell>
   )
 }
