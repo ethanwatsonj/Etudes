@@ -1,17 +1,16 @@
-import { isElectron } from '@/lib/platform'
 import { createBrowserEtudesApi } from '@/lib/platform/browser-api'
 
 /**
  * Ensure `window.etudes` exists before React mounts.
- * Electron: preload already exposed the real IPC bridge.
- * Browser (`npm run dev:web`): install the in-memory / localStorage mock.
+ * Electron app: preload already exposed the real IPC bridge → no-op.
+ * Any other context (npm run dev:web, Cursor browser tab hitting the Vite
+ * URL, etc.): install the in-memory / localStorage mock.
+ *
+ * Important: do not gate on userAgent. Cursor’s embedded browser includes
+ * “Electron” in UA even though preload never runs.
  */
 export function installPlatformApi(): void {
   if (typeof window === 'undefined') return
   if (window.etudes) return
-  if (isElectron()) {
-    console.warn('[etudes] Electron detected but window.etudes is missing — check preload')
-    return
-  }
   window.etudes = createBrowserEtudesApi()
 }

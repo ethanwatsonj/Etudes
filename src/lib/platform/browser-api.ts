@@ -1,4 +1,5 @@
 import { caloriesRelativePath, diaryRelativePath } from '@/lib/paths'
+import { BROWSER_MOCK_FLAG } from '@/lib/platform'
 import { todayISODate } from '@/lib/utils'
 import type { EtudesApi, EtudesMeta, EtudesPrefs } from '@/lib/ipc'
 import type { DiaryEntry, DiaryListItem, DiaryUpsertInput } from '@/types/diary'
@@ -115,7 +116,9 @@ export function createBrowserEtudesApi(): EtudesApi {
     return store.meta
   }
 
-  return {
+  const api: EtudesApi & { [BROWSER_MOCK_FLAG]: true } = {
+    [BROWSER_MOCK_FLAG]: true,
+
     prefsGet: async () => ({ ...store.prefs }),
 
     prefsSetDataRoot: async (path: string) => {
@@ -223,4 +226,6 @@ export function createBrowserEtudesApi(): EtudesApi {
       }
     }
   }
+
+  return api
 }
