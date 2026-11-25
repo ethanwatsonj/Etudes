@@ -28,7 +28,7 @@ import type {
 } from '@/types/diary-sessions'
 import { DayPickerPanel } from './DayPickerPanel'
 import { registerDiaryFlush } from './diary-flush'
-import { dayOfMonth, shiftISODate, startOfMonth, weekdayShort } from './day-helpers'
+import { dayOfMonth, startOfMonth, weekdayShort } from './day-helpers'
 import { SessionRunner } from './SessionRunner'
 
 function sessionKindIcon(kind: DiarySessionKind): LucideIcon {
@@ -366,10 +366,6 @@ export function DiaryView(): React.JSX.Element {
     await run
   }
 
-  async function jumpByDays(delta: number): Promise<void> {
-    await selectDay(shiftISODate(latestDraft.current.selected, delta))
-  }
-
   function toggleCalendar(): void {
     setMonthAnchor(startOfMonth(selected))
     setCalendarOpen((open) => !open)
@@ -407,10 +403,6 @@ export function DiaryView(): React.JSX.Element {
     dirtyRef.current = true
     setDirty(true)
     setStatus(null)
-  }
-
-  async function ensureToday(): Promise<void> {
-    await selectDay(todayISODate())
   }
 
   function addItem(kind: 'planned' | 'done'): void {
@@ -474,64 +466,33 @@ export function DiaryView(): React.JSX.Element {
         )}
       >
         <div className="relative z-30 border-b border-border px-2 py-2 md:px-2.5 md:py-2.5">
-          <div className="flex flex-col gap-1.5">
-            <div className="flex h-8 items-center gap-0.5">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-8 flex-1 cursor-pointer px-2 text-xs"
-                onClick={() => void jumpByDays(-1)}
-              >
-                Prev
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-8 flex-1 cursor-pointer px-2 text-xs"
-                onClick={() => void ensureToday()}
-              >
-                Today
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-8 flex-1 cursor-pointer px-2 text-xs"
-                onClick={() => void jumpByDays(1)}
-              >
-                Next
-              </Button>
-            </div>
-            <div className="flex h-8 items-center gap-0.5">
-              <button
-                type="button"
-                className="inline-flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium hover:bg-muted"
-                onClick={toggleCalendar}
-                aria-expanded={calendarOpen}
-                aria-label="Jump to date"
-              >
-                <span className="truncate">{formatDayLabelShort(selected)}</span>
-                <ChevronDown
-                  className={cn(
-                    'size-3.5 shrink-0 text-muted-foreground transition-transform',
-                    calendarOpen && 'rotate-180'
-                  )}
-                />
-              </button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className={cn('h-8 w-8 shrink-0 cursor-pointer p-0', calendarOpen && 'bg-muted')}
-                aria-label="Open calendar"
-                aria-pressed={calendarOpen}
-                onClick={toggleCalendar}
-              >
-                <CalendarDays className="size-4" aria-hidden />
-              </Button>
-            </div>
+          <div className="flex h-8 items-center gap-0.5">
+            <button
+              type="button"
+              className="inline-flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium hover:bg-muted"
+              onClick={toggleCalendar}
+              aria-expanded={calendarOpen}
+              aria-label="Jump to date"
+            >
+              <span className="truncate">{formatDayLabelShort(selected)}</span>
+              <ChevronDown
+                className={cn(
+                  'size-3.5 shrink-0 text-muted-foreground transition-transform',
+                  calendarOpen && 'rotate-180'
+                )}
+              />
+            </button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className={cn('h-8 w-8 shrink-0 cursor-pointer p-0', calendarOpen && 'bg-muted')}
+              aria-label="Open calendar"
+              aria-pressed={calendarOpen}
+              onClick={toggleCalendar}
+            >
+              <CalendarDays className="size-4" aria-hidden />
+            </Button>
           </div>
 
           {calendarOpen ? (
