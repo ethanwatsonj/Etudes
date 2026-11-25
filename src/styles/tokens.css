@@ -107,9 +107,9 @@
   --grabbit-space-xl: 24px;
   --grabbit-space-xxl: 32px;
 
-  /* Typography — DesignTokens.Typography */
-  --grabbit-font-sans: 'Geist', -apple-system, BlinkMacSystemFont, ui-sans-serif, system-ui, sans-serif;
-  --grabbit-font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Typography — Geist only (no Inter / system-ui stacks) */
+  --grabbit-font-sans: 'Geist', sans-serif;
+  --grabbit-font-mono: 'Geist Mono', monospace;
   --grabbit-type-caption: 11px;
   --grabbit-type-label: 13px;
   --grabbit-type-body: 16px;

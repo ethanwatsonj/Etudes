@@ -20,4 +20,7 @@
   --input: var(--etudes-border);
   --ring: var(--grabbit-blue-3);
   --radius: var(--etudes-radius);
+  /* shadcn / Tailwind font bridge — Geist Sans + Geist Mono only */
+  --font-sans: var(--etudes-font-sans);
+  --font-mono: var(--etudes-font-mono);
 }

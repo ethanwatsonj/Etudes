@@ -22,8 +22,11 @@
   --radius-sm: var(--etudes-radius-sm);
   --radius-md: var(--etudes-radius);
   --radius-lg: var(--etudes-radius-lg);
+  /* Geist is the sole UI stack — overrides Tailwind Preflight system defaults */
   --font-sans: var(--etudes-font-sans);
   --font-mono: var(--etudes-font-mono);
+  --default-font-family: var(--etudes-font-sans);
+  --default-mono-font-family: var(--etudes-font-mono);
   --spacing-xs: var(--grabbit-space-xs);
   --spacing-sm: var(--grabbit-space-sm);
   --spacing-md: var(--grabbit-space-md);
@@ -42,6 +45,10 @@ body,
   height: 100%;
 }
 
+html {
+  font-family: var(--etudes-font-sans);
+}
+
 body {
   margin: 0;
   background: var(--etudes-bg);
@@ -53,6 +60,22 @@ body {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   user-select: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--etudes-font-display);
+}
+
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--etudes-font-mono);
 }
 
 /* Prefer readable body copy on narrow viewports without zooming inputs. */
