@@ -3,7 +3,11 @@ import { IPC, type DataChangeKind, type EtudesApi } from '../../src/lib/ipc'
 import type { AiCompleteInput } from '../../src/types/ai'
 import type { DiaryUpsertInput } from '../../src/types/diary'
 import type { DiarySessionCompleteInput } from '../../src/types/diary-sessions'
-import type { CalorieQuickAdd } from '../../src/types/calories'
+import type {
+  CalorieGoalsInput,
+  CalorieQuickAdd,
+  CalorieUpdateInput
+} from '../../src/types/calories'
 import type { SecretSlotId } from '../../src/types/secrets'
 import type { TagalogProfile, TagalogProgressEvent, TagalogResourceInput } from '../../src/types/tagalog'
 import type { MediaFilter } from '../../src/types/media'
@@ -27,7 +31,19 @@ const api: EtudesApi = {
   caloriesGetDay: (date: string) => ipcRenderer.invoke(IPC.caloriesGetDay, date),
   caloriesAdd: (date: string, entry: CalorieQuickAdd) =>
     ipcRenderer.invoke(IPC.caloriesAdd, date, entry),
+  caloriesUpdate: (date: string, id: string, input: CalorieUpdateInput) =>
+    ipcRenderer.invoke(IPC.caloriesUpdate, date, id, input),
   caloriesDelete: (date: string, id: string) => ipcRenderer.invoke(IPC.caloriesDelete, date, id),
+  caloriesListDayTotals: (start: string, end: string) =>
+    ipcRenderer.invoke(IPC.caloriesListDayTotals, start, end),
+  caloriesGetGoals: () => ipcRenderer.invoke(IPC.caloriesGetGoals),
+  caloriesSaveGoals: (input: CalorieGoalsInput) =>
+    ipcRenderer.invoke(IPC.caloriesSaveGoals, input),
+  caloriesListFoods: () => ipcRenderer.invoke(IPC.caloriesListFoods),
+  caloriesUpsertFood: (input: { name: string; kcal: number; id?: string }) =>
+    ipcRenderer.invoke(IPC.caloriesUpsertFood, input),
+  caloriesDeleteFood: (id: string) => ipcRenderer.invoke(IPC.caloriesDeleteFood, id),
+  caloriesListWeights: () => ipcRenderer.invoke(IPC.caloriesListWeights),
   tagalogGetProfile: () => ipcRenderer.invoke(IPC.tagalogGetProfile),
   tagalogSaveProfile: (input: Partial<TagalogProfile>) =>
     ipcRenderer.invoke(IPC.tagalogSaveProfile, input),

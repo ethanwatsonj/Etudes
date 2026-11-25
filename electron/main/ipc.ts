@@ -1,7 +1,11 @@
 import { ipcMain, shell } from 'electron'
 import { IPC } from '../../src/lib/ipc'
 import type { AiCompleteInput } from '../../src/types/ai'
-import type { CalorieQuickAdd } from '../../src/types/calories'
+import type {
+  CalorieGoalsInput,
+  CalorieQuickAdd,
+  CalorieUpdateInput
+} from '../../src/types/calories'
 import type { DiarySessionCompleteInput } from '../../src/types/diary-sessions'
 import type { MediaFilter } from '../../src/types/media'
 import type { SecretSlotId } from '../../src/types/secrets'
@@ -23,7 +27,19 @@ import {
   getDiarySession,
   listDiarySessions
 } from './fs/diary-sessions-io'
-import { addCalorieEntry, deleteCalorieEntry, getCalorieDay } from './fs/calories-io'
+import {
+  addCalorieEntry,
+  deleteCalorieEntry,
+  deleteSavedFood,
+  getCalorieDay,
+  getCalorieGoals,
+  listCalorieDayTotals,
+  listSavedFoods,
+  listWeightEntries,
+  saveCalorieGoals,
+  updateCalorieEntry,
+  upsertSavedFood
+} from './fs/calories-io'
 import { listMedia, resolveMediaAbsolute } from './fs/media-io'
 import {
   deleteSecret,
@@ -102,7 +118,22 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.caloriesAdd, (_e, date: string, entry: CalorieQuickAdd) =>
     addCalorieEntry(date, entry)
   )
+  ipcMain.handle(IPC.caloriesUpdate, (_e, date: string, id: string, input: CalorieUpdateInput) =>
+    updateCalorieEntry(date, id, input)
+  )
   ipcMain.handle(IPC.caloriesDelete, (_e, date: string, id: string) => deleteCalorieEntry(date, id))
+  ipcMain.handle(IPC.caloriesListDayTotals, (_e, start: string, end: string) =>
+    listCalorieDayTotals(start, end)
+  )
+  ipcMain.handle(IPC.caloriesGetGoals, () => getCalorieGoals())
+  ipcMain.handle(IPC.caloriesSaveGoals, (_e, input: CalorieGoalsInput) => saveCalorieGoals(input))
+  ipcMain.handle(IPC.caloriesListFoods, () => listSavedFoods())
+  ipcMain.handle(
+    IPC.caloriesUpsertFood,
+    (_e, input: { name: string; kcal: number; id?: string }) => upsertSavedFood(input)
+  )
+  ipcMain.handle(IPC.caloriesDeleteFood, (_e, id: string) => deleteSavedFood(id))
+  ipcMain.handle(IPC.caloriesListWeights, () => listWeightEntries())
 
   ipcMain.handle(IPC.tagalogGetProfile, () => getTagalogProfile())
   ipcMain.handle(IPC.tagalogSaveProfile, (_e, input: Partial<TagalogProfile>) =>

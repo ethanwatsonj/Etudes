@@ -50,7 +50,11 @@ On first launch in Electron, pick a folder (suggested: `~/Library/Mobile Documen
 ├── diary/
 │   ├── entries/YYYY/MM/YYYY-MM-DD.md
 │   └── sessions/          # Cleanup / Yoga templates (YAML + guided MD)
-├── calories/logs/YYYY/MM/YYYY-MM-DD.jsonl
+├── calories/
+│   ├── logs/YYYY/MM/YYYY-MM-DD.jsonl
+│   ├── foods.json
+│   ├── goals.json
+│   └── weights.jsonl
 ├── tagalog/
 │   ├── profile.yaml
 │   ├── progress.jsonl
@@ -65,7 +69,7 @@ On first launch in Electron, pick a folder (suggested: `~/Library/Mobile Documen
 ```
 
 - Diary: Markdown with YAML frontmatter (`title`, `accomplishments[]`, notes body); session launchers under `diary/sessions/` log back into the day  
-- Calories: JSONL (one object per line) — stub UI only; full calorie work is later  
+- Calories: JSONL day logs + goals/foods/weights — iPhone calorie-tracker parity (ring, calendar, quick add, My Foods, goals); voice entry later  
 - Tagalog: profile + resources + practice stubs (reading / flashcards / conversation); tutor hooks call the shared AI port (still stubbed until a provider adapter lands)
 - Media: browse-only grid under `media/` (images / music / videos by extension); AI organize is later
 - Secrets: Electron `safeStorage` under `userData/secrets/` (never the data root); Settings → API keys stub for `ai.default`

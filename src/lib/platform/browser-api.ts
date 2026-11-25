@@ -15,7 +15,17 @@ import type {
   DiarySessionStep,
   DiarySessionTemplate
 } from '@/types/diary-sessions'
-import type { CalorieDayLog, CalorieEntry, CalorieQuickAdd } from '@/types/calories'
+import type {
+  CalorieDayLog,
+  CalorieDayTotal,
+  CalorieEntry,
+  CalorieGoals,
+  CalorieGoalsInput,
+  CalorieQuickAdd,
+  CalorieUpdateInput,
+  SavedFood,
+  WeightEntry
+} from '@/types/calories'
 import type {
   TagalogProfile,
   TagalogProgressEvent,
@@ -39,11 +49,18 @@ interface BrowserSecretEntry {
 
 type BrowserSecretsStore = Partial<Record<SecretSlotId, BrowserSecretEntry>>
 
+interface BrowserCalorieExtras {
+  goals: CalorieGoals
+  foods: SavedFood[]
+  weights: WeightEntry[]
+}
+
 interface BrowserStore {
   prefs: EtudesPrefs
   meta: EtudesMeta | null
   diary: Record<string, DiaryEntry>
   calories: Record<string, CalorieDayLog>
+  calorieExtras: BrowserCalorieExtras
   sessions: Record<string, DiarySessionDetail>
   tagalog: {
     profile: TagalogProfile
@@ -257,6 +274,7 @@ function seedStore(): BrowserStore {
     meta: emptyMeta(),
     diary: { [today]: sample },
     calories: {},
+    calorieExtras: defaultCalorieExtras(),
     sessions: seedSessions(),
     tagalog: {
       ...emptyTagalog(),
@@ -280,6 +298,9 @@ function loadStore(): BrowserStore {
     }
     if (!parsed.media || parsed.media.length === 0) {
       parsed.media = seedMedia()
+    }
+    if (!parsed.calorieExtras) {
+      parsed.calorieExtras = defaultCalorieExtras()
     }
     return parsed
   } catch {
@@ -312,6 +333,52 @@ function emptyCalorieDay(date: string): CalorieDayLog {
     entries: [],
     totalKcal: 0
   }
+}
+
+function computeDailyGoal(maintenance: number, weeklyLossRate: number): number {
+  return Math.max(maintenance - Math.round(weeklyLossRate * 500), 1000)
+}
+
+function defaultCalorieExtras(): BrowserCalorieExtras {
+  const maintenance = 2400
+  const weeklyLossRate = 1
+  return {
+    goals: {
+      schemaVersion: 1,
+      maintenanceCalories: maintenance,
+      weeklyLossRate,
+      dailyGoal: computeDailyGoal(maintenance, weeklyLossRate),
+      currentWeight: 0,
+      goalWeight: 0,
+      updatedAt: nowIso()
+    },
+    foods: [],
+    weights: []
+  }
+}
+
+function ensureCalorieExtras(store: BrowserStore): BrowserCalorieExtras {
+  if (!store.calorieExtras) {
+    store.calorieExtras = defaultCalorieExtras()
+  }
+  return store.calorieExtras
+}
+
+function eachDateInclusive(start: string, end: string): string[] {
+  const startMs = Date.parse(`${start}T00:00:00`)
+  const endMs = Date.parse(`${end}T00:00:00`)
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs > endMs) return []
+  const out: string[] = []
+  const cursor = new Date(startMs)
+  const last = new Date(endMs)
+  while (cursor <= last) {
+    const y = cursor.getFullYear()
+    const m = String(cursor.getMonth() + 1).padStart(2, '0')
+    const d = String(cursor.getDate()).padStart(2, '0')
+    out.push(`${y}-${m}-${d}`)
+    cursor.setDate(cursor.getDate() + 1)
+  }
+  return out
 }
 
 function toListItem(entry: DiaryEntry): DiaryListItem {
@@ -519,7 +586,7 @@ export function createBrowserEtudesApi(): EtudesApi {
       const day = store.calories[date] ?? emptyCalorieDay(date)
       const next: CalorieEntry = {
         id: `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-        at: nowIso(),
+        at: entry.at ?? nowIso(),
         name: entry.name,
         kcal: entry.kcal,
         meal: entry.meal ?? null,
@@ -530,6 +597,30 @@ export function createBrowserEtudesApi(): EtudesApi {
         ...day,
         entries,
         totalKcal: entries.reduce((sum: number, item: CalorieEntry) => sum + item.kcal, 0)
+      }
+      store.calories[date] = updated
+      persist()
+      emit('calories')
+      return updated
+    },
+
+    caloriesUpdate: async (date: string, id: string, input: CalorieUpdateInput) => {
+      const day = store.calories[date] ?? emptyCalorieDay(date)
+      const entries = day.entries.map((item) => {
+        if (item.id !== id) return item
+        return {
+          ...item,
+          name: input.name !== undefined ? input.name : item.name,
+          kcal: input.kcal !== undefined ? input.kcal : item.kcal,
+          meal: input.meal !== undefined ? input.meal : item.meal,
+          note: input.note !== undefined ? input.note : item.note,
+          at: input.at !== undefined ? input.at : item.at
+        }
+      })
+      const updated: CalorieDayLog = {
+        ...day,
+        entries,
+        totalKcal: entries.reduce((sum, item) => sum + item.kcal, 0)
       }
       store.calories[date] = updated
       persist()
@@ -549,6 +640,109 @@ export function createBrowserEtudesApi(): EtudesApi {
       persist()
       emit('calories')
       return updated
+    },
+
+    caloriesListDayTotals: async (start: string, end: string) => {
+      return eachDateInclusive(start, end).map((date): CalorieDayTotal => {
+        const day = store.calories[date] ?? emptyCalorieDay(date)
+        return { date, totalKcal: day.totalKcal, entryCount: day.entries.length }
+      })
+    },
+
+    caloriesGetGoals: async () => {
+      const extras = ensureCalorieExtras(store)
+      return { ...extras.goals }
+    },
+
+    caloriesSaveGoals: async (input: CalorieGoalsInput) => {
+      const extras = ensureCalorieExtras(store)
+      const maintenance =
+        input.maintenanceCalories !== undefined && input.maintenanceCalories > 0
+          ? Math.round(input.maintenanceCalories)
+          : extras.goals.maintenanceCalories
+      const weeklyLossRate =
+        input.weeklyLossRate !== undefined ? input.weeklyLossRate : extras.goals.weeklyLossRate
+      const dailyGoal =
+        input.dailyGoal !== undefined && input.dailyGoal > 0
+          ? Math.round(input.dailyGoal)
+          : computeDailyGoal(maintenance, weeklyLossRate)
+      extras.goals = {
+        schemaVersion: 1,
+        maintenanceCalories: maintenance,
+        weeklyLossRate,
+        dailyGoal,
+        currentWeight:
+          input.currentWeight !== undefined && input.currentWeight > 0
+            ? input.currentWeight
+            : extras.goals.currentWeight,
+        goalWeight:
+          input.goalWeight !== undefined && input.goalWeight > 0
+            ? input.goalWeight
+            : extras.goals.goalWeight,
+        updatedAt: nowIso()
+      }
+      if (input.currentWeight !== undefined && input.currentWeight > 0) {
+        const today = todayISODate()
+        const idx = extras.weights.findIndex((w) => w.date === today)
+        if (idx >= 0) {
+          extras.weights[idx] = {
+            ...extras.weights[idx],
+            weight: input.currentWeight,
+            at: nowIso()
+          }
+        } else {
+          extras.weights.push({
+            id: `w_${Date.now().toString(36)}`,
+            date: today,
+            weight: input.currentWeight,
+            at: nowIso()
+          })
+        }
+      }
+      persist()
+      emit('calories')
+      return { ...extras.goals }
+    },
+
+    caloriesListFoods: async () => {
+      const extras = ensureCalorieExtras(store)
+      return [...extras.foods].sort((a, b) => a.name.localeCompare(b.name))
+    },
+
+    caloriesUpsertFood: async (input: { name: string; kcal: number; id?: string }) => {
+      const extras = ensureCalorieExtras(store)
+      const name = input.name.trim()
+      const kcal = Math.max(0, Math.round(input.kcal))
+      if (!name || kcal <= 0) return [...extras.foods]
+      const idx = extras.foods.findIndex(
+        (f) =>
+          (input.id && f.id === input.id) || f.name.toLowerCase() === name.toLowerCase()
+      )
+      if (idx >= 0) {
+        extras.foods[idx] = { ...extras.foods[idx], name, kcal }
+      } else {
+        extras.foods.push({
+          id: input.id ?? `sf_${Date.now().toString(36)}`,
+          name,
+          kcal
+        })
+      }
+      persist()
+      emit('calories')
+      return [...extras.foods].sort((a, b) => a.name.localeCompare(b.name))
+    },
+
+    caloriesDeleteFood: async (id: string) => {
+      const extras = ensureCalorieExtras(store)
+      extras.foods = extras.foods.filter((f) => f.id !== id)
+      persist()
+      emit('calories')
+      return [...extras.foods]
+    },
+
+    caloriesListWeights: async () => {
+      const extras = ensureCalorieExtras(store)
+      return [...extras.weights].sort((a, b) => a.date.localeCompare(b.date))
     },
 
     tagalogGetProfile: async () => {

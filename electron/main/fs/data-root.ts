@@ -66,6 +66,7 @@ export function ensureSchema(dataRoot: string): EtudesMeta {
   // Diary session templates seed lazily in diary-sessions-io on first list/get.
   mkdirSync(join(dataRoot, 'diary', 'sessions'), { recursive: true })
   mkdirSync(join(dataRoot, 'calories', 'logs'), { recursive: true })
+  // foods.json / goals.json / weights.jsonl seed lazily on first calories open.
   // Tagalog is an optional sibling folder — create skeleton dirs here;
   // profile/vocab seed happens lazily in tagalog-io on first module open.
   mkdirSync(join(dataRoot, 'tagalog', 'vocab'), { recursive: true })
