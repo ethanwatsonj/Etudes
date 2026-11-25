@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
   CalendarDays,
@@ -35,22 +36,6 @@ function sessionKindIcon(kind: DiarySessionKind): LucideIcon {
   if (kind === 'timer') return Timer
   if (kind === 'guided') return ListOrdered
   return ExternalLink
-}
-
-function sessionLauncherHint(session: DiarySessionTemplate): string | null {
-  const kinds = Array.from(new Set(session.modes.map((mode) => mode.kind)))
-  if (kinds.length > 1) {
-    return kinds
-      .map((kind) => (kind === 'timer' ? 'Timer' : kind === 'guided' ? 'Guided' : 'Video'))
-      .join(' · ')
-  }
-  if (session.kind === 'timer' && session.durationMinutes) {
-    const { min, max } = session.durationMinutes
-    return min === max ? `${min} min` : `${min}–${max} min`
-  }
-  if (session.kind === 'guided') return 'Guided steps'
-  if (session.kind === 'video') return 'Opens video'
-  return null
 }
 
 /** Swap two same-list items (planned or done) by id; no-op at edges. */
@@ -611,7 +596,6 @@ export function DiaryView(): React.JSX.Element {
             ) : (
               <div className="flex flex-wrap gap-2">
                 {sessions.map((session) => {
-                  const hint = sessionLauncherHint(session)
                   const KindGlyph = sessionKindIcon(session.kind)
                   return (
                     <Button
@@ -619,7 +603,7 @@ export function DiaryView(): React.JSX.Element {
                       type="button"
                       size="sm"
                       variant="secondary"
-                      className="h-auto min-h-10 cursor-pointer gap-2 rounded-xl px-3.5 py-2.5 md:min-h-9"
+                      className="h-9 cursor-pointer gap-2 rounded-xl px-3.5"
                       disabled={loading || startingSessionId === session.id}
                       onClick={() => void startSession(session)}
                     >
@@ -628,15 +612,8 @@ export function DiaryView(): React.JSX.Element {
                         strokeWidth={1.75}
                         aria-hidden
                       />
-                      <span className="text-left leading-tight">
-                        <span className="block">
-                          {startingSessionId === session.id ? 'Opening…' : session.title}
-                        </span>
-                        {hint ? (
-                          <span className="block text-[10px] font-normal text-muted-foreground">
-                            {hint}
-                          </span>
-                        ) : null}
+                      <span>
+                        {startingSessionId === session.id ? 'Opening…' : session.title}
                       </span>
                     </Button>
                   )
@@ -661,14 +638,17 @@ export function DiaryView(): React.JSX.Element {
         </div>
       </div>
 
-      {activeSession ? (
-        <SessionRunner
-          date={selected}
-          session={activeSession}
-          onClose={() => setActiveSession(null)}
-          onCompleted={handleSessionCompleted}
-        />
-      ) : null}
+      {activeSession
+        ? createPortal(
+            <SessionRunner
+              date={selected}
+              session={activeSession}
+              onClose={() => setActiveSession(null)}
+              onCompleted={handleSessionCompleted}
+            />,
+            document.body
+          )
+        : null}
     </div>
   )
 }
