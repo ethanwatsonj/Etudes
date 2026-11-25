@@ -35,12 +35,7 @@ export function SettingsView({
         className="hidden w-48 shrink-0 border-r border-border bg-secondary md:flex md:flex-col"
         aria-label="Settings sections"
       >
-        <div className="px-3 pb-2 pt-5">
-          <p className="px-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Settings
-          </p>
-        </div>
-        <nav className="flex flex-1 flex-col gap-0.5 px-2 pb-4">
+        <nav className="flex flex-1 flex-col gap-0.5 px-2 pb-4 pt-5">
           {SETTINGS_SECTIONS.map((item) => {
             const active = section === item.id
             return (
