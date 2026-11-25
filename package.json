@@ -7,7 +7,7 @@
   "license": "UNLICENSED",
   "homepage": "https://github.com/ethanwatsonj/Etudes",
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "electron-vite dev --watch",
     "dev:web": "vite --config vite.config.web.ts",
     "build": "electron-vite build",
     "build:web": "vite build --config vite.config.web.ts",

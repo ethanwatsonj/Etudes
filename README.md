@@ -20,6 +20,13 @@ npm run dev
 
 Opens the Electron window and serves the renderer (typically **http://localhost:5173/**). Use this path for real data-root / Finder / filesystem work.
 
+**Hot reload:** renderer uses Vite HMR (UI updates on save). Main/preload rebuild and **restart Electron** automatically (`electron-vite dev --watch`). After a `git pull` that only touches `src/`, you should see HMR without restarting. After pulls that change `electron/` (or if the window looks new but IPC errors), restart once:
+
+```bash
+# Ctrl+C the running dev server, then:
+cd ~/Documents/GitHub/Etudes && git pull && npm run dev
+```
+
 ### Browser annotate shell (no Electron)
 
 ```bash

@@ -7,6 +7,10 @@ export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
     build: {
+      // electron-vite only rebuilds/restarts main when build.watch is set
+      // (CLI `--watch` or this). Without it, renderer HMR updates UI while
+      // Electron keeps a stale main → missing IPC handlers after pulls.
+      watch: {},
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'electron/main/index.ts')
@@ -17,6 +21,7 @@ export default defineConfig({
   preload: {
     plugins: [externalizeDepsPlugin()],
     build: {
+      watch: {},
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'electron/preload/index.ts')
@@ -38,6 +43,10 @@ export default defineConfig({
         '@': resolve(__dirname, 'src')
       }
     },
-    plugins: [react(), tailwindcss()]
+    plugins: [react(), tailwindcss()],
+    server: {
+      port: 5173,
+      strictPort: true
+    }
   }
 })
