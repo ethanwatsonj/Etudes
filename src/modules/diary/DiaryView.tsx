@@ -51,6 +51,23 @@ export function DiaryView(): React.JSX.Element {
   const plannedInputId = useId()
   const doneInputId = useId()
   const skipWatcherReload = useRef(false)
+  const dirtyRef = useRef(false)
+  const saveInFlight = useRef<Promise<void> | null>(null)
+  const latestDraft = useRef({
+    selected,
+    title,
+    body,
+    tags: [] as string[],
+    accomplishments
+  })
+
+  latestDraft.current = {
+    selected,
+    title,
+    body,
+    tags: entry?.frontmatter.tags ?? [],
+    accomplishments
+  }
 
   const refreshList = useCallback(async () => {
     const list = await window.etudes.diaryList()
@@ -73,6 +90,7 @@ export function DiaryView(): React.JSX.Element {
     setAccomplishments(found?.frontmatter.accomplishments ?? [])
     setPlannedDraft('')
     setDoneDraft('')
+    dirtyRef.current = false
     setDirty(false)
     setStatus(null)
   }, [])
@@ -90,6 +108,51 @@ export function DiaryView(): React.JSX.Element {
     [applyEntry]
   )
 
+  const persistDraft = useCallback(async (): Promise<void> => {
+    if (saveInFlight.current) {
+      await saveInFlight.current
+      if (!dirtyRef.current) return
+    }
+
+    const draft = latestDraft.current
+    const cleaned = draft.accomplishments
+      .map((item) => ({ ...item, text: item.text.trim() }))
+      .filter((item) => item.text.length > 0)
+
+    setSaving(true)
+    const run = (async () => {
+      try {
+        skipWatcherReload.current = true
+        const saved = await window.etudes.diaryUpsert({
+          date: draft.selected,
+          title: draft.title,
+          body: draft.body,
+          tags: draft.tags,
+          accomplishments: cleaned
+        })
+        if (latestDraft.current.selected === draft.selected) {
+          applyEntry(saved, draft.selected)
+          setStatus('Saved')
+        } else {
+          dirtyRef.current = false
+          setDirty(false)
+        }
+        await refreshList()
+      } finally {
+        setSaving(false)
+        saveInFlight.current = null
+      }
+    })()
+
+    saveInFlight.current = run
+    await run
+  }, [applyEntry, refreshList])
+
+  const flushIfDirty = useCallback(async (): Promise<void> => {
+    if (!dirtyRef.current) return
+    await persistDraft()
+  }, [persistDraft])
+
   useEffect(() => {
     void refreshList()
     void refreshSessions()
@@ -105,11 +168,43 @@ export function DiaryView(): React.JSX.Element {
         skipWatcherReload.current = false
         return
       }
-      if (!dirty) void loadEntry(selected)
+      if (!dirtyRef.current) void loadEntry(selected)
     })
-  }, [refreshList, refreshSessions, loadEntry, selected, dirty])
+  }, [refreshList, refreshSessions, loadEntry, selected])
+
+  useEffect(() => {
+    if (!dirty || loading) return
+    const timer = window.setTimeout(() => {
+      void persistDraft()
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [dirty, loading, title, body, accomplishments, persistDraft])
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent): void {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault()
+        void persistDraft()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [persistDraft])
+
+  useEffect(() => {
+    return () => {
+      if (dirtyRef.current) void persistDraft()
+    }
+  }, [persistDraft])
+
+  async function selectDay(date: string): Promise<void> {
+    if (date === selected) return
+    await flushIfDirty()
+    setSelected(date)
+  }
 
   async function startSession(template: DiarySessionTemplate): Promise<void> {
+    await flushIfDirty()
     setStartingSessionId(template.id)
     setStatus(null)
     try {
@@ -135,11 +230,13 @@ export function DiaryView(): React.JSX.Element {
   }
 
   function markDirty(): void {
+    dirtyRef.current = true
     setDirty(true)
     setStatus(null)
   }
 
   async function ensureToday(): Promise<void> {
+    await flushIfDirty()
     const today = todayISODate()
     setSelected(today)
     const existing = await window.etudes.diaryGet(today)
@@ -197,44 +294,11 @@ export function DiaryView(): React.JSX.Element {
     markDirty()
   }
 
-  const save = useCallback(async (): Promise<void> => {
-    const cleaned = accomplishments
-      .map((item) => ({ ...item, text: item.text.trim() }))
-      .filter((item) => item.text.length > 0)
-
-    setSaving(true)
-    try {
-      skipWatcherReload.current = true
-      const saved = await window.etudes.diaryUpsert({
-        date: selected,
-        title,
-        body,
-        tags: entry?.frontmatter.tags ?? [],
-        accomplishments: cleaned
-      })
-      applyEntry(saved, selected)
-      setStatus('Saved')
-      await refreshList()
-    } finally {
-      setSaving(false)
-    }
-  }, [accomplishments, applyEntry, body, entry?.frontmatter.tags, refreshList, selected, title])
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent): void {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
-        event.preventDefault()
-        void save()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [save])
-
   const isToday = selected === todayISODate()
   const hasEntry = entry !== null
   const planned = accomplishments.filter((item) => !isAccomplishmentDone(item))
   const done = accomplishments.filter((item) => isAccomplishmentDone(item))
+  const saveHint = saving ? 'Saving…' : status
 
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
@@ -269,7 +333,7 @@ export function DiaryView(): React.JSX.Element {
                     'min-h-11 min-w-[9.5rem] md:min-h-0 md:min-w-0',
                     selected === item.date ? 'bg-muted' : 'hover:bg-muted/50'
                   )}
-                  onClick={() => setSelected(item.date)}
+                  onClick={() => void selectDay(item.date)}
                 >
                   <span className="block truncate text-sm font-medium">{item.title}</span>
                   <span className="mt-0.5 flex items-center justify-between gap-2">
@@ -313,18 +377,9 @@ export function DiaryView(): React.JSX.Element {
                 disabled={loading}
               />
             </div>
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 self-end pb-1">
-              {status ? <span className="text-xs text-muted-foreground">{status}</span> : null}
-              {dirty ? <span className="text-xs text-muted-foreground">Unsaved</span> : null}
-              <Button
-                size="sm"
-                className="min-h-10 min-w-20 md:min-h-8"
-                disabled={saving || loading}
-                onClick={() => void save()}
-              >
-                {saving ? 'Saving…' : hasEntry ? 'Save' : 'Create'}
-              </Button>
-            </div>
+            {saveHint ? (
+              <span className="shrink-0 self-end pb-2 text-xs text-muted-foreground">{saveHint}</span>
+            ) : null}
           </div>
 
           <section className="space-y-3">
