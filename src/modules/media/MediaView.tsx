@@ -86,6 +86,14 @@ function CloudBadge({ cloud }: { cloud: CloudPresence }): React.JSX.Element | nu
   )
 }
 
+function formatAudioTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00'
+  const whole = Math.floor(seconds)
+  const m = Math.floor(whole / 60)
+  const s = whole % 60
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
 function AudioPreview({
   url,
   name
@@ -96,11 +104,20 @@ function AudioPreview({
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const [playing, setPlaying] = useState(false)
   const [loop, setLoop] = useState(false)
+  const [current, setCurrent] = useState(0)
+  const [duration, setDuration] = useState(0)
+  const [scrubbing, setScrubbing] = useState(false)
+  const scrubbingRef = useRef(false)
   const loopToggleId = useId()
+  const seekId = useId()
 
   useEffect(() => {
     setPlaying(false)
     setLoop(false)
+    setCurrent(0)
+    setDuration(0)
+    setScrubbing(false)
+    scrubbingRef.current = false
     const el = audioRef.current
     if (el) {
       el.pause()
@@ -133,8 +150,19 @@ function AudioPreview({
     if (!el) return
     el.pause()
     el.currentTime = 0
+    setCurrent(0)
     setPlaying(false)
   }
+
+  const seekTo = (value: number): void => {
+    const el = audioRef.current
+    if (!el) return
+    const next = Math.min(duration || el.duration || 0, Math.max(0, value))
+    el.currentTime = next
+    setCurrent(next)
+  }
+
+  const max = duration > 0 ? duration : 0
 
   return (
     <div className="flex flex-col gap-4 rounded-xl bg-muted/25 px-4 py-5">
@@ -157,10 +185,71 @@ function AudioPreview({
         className="hidden"
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration
+          setDuration(Number.isFinite(d) ? d : 0)
+        }}
+        onDurationChange={(e) => {
+          const d = e.currentTarget.duration
+          setDuration(Number.isFinite(d) ? d : 0)
+        }}
+        onTimeUpdate={(e) => {
+          if (scrubbingRef.current) return
+          setCurrent(e.currentTarget.currentTime)
+        }}
         onEnded={() => {
-          if (!loop) setPlaying(false)
+          if (!loop) {
+            setPlaying(false)
+            setCurrent(0)
+          }
         }}
       />
+
+      <div className="space-y-1.5">
+        <label htmlFor={seekId} className="sr-only">
+          Seek
+        </label>
+        <input
+          id={seekId}
+          type="range"
+          min={0}
+          max={max || 0}
+          step={0.1}
+          value={Math.min(current, max || 0)}
+          disabled={max <= 0}
+          className={cn(
+            'h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-[#8ECCFA]',
+            'disabled:cursor-default disabled:opacity-50'
+          )}
+          aria-valuemin={0}
+          aria-valuemax={Math.round(max)}
+          aria-valuenow={Math.round(current)}
+          aria-valuetext={`${formatAudioTime(current)} of ${formatAudioTime(max)}`}
+          onPointerDown={() => {
+            scrubbingRef.current = true
+            setScrubbing(true)
+          }}
+          onPointerUp={(e) => {
+            scrubbingRef.current = false
+            setScrubbing(false)
+            seekTo(Number(e.currentTarget.value))
+          }}
+          onPointerCancel={(e) => {
+            scrubbingRef.current = false
+            setScrubbing(false)
+            seekTo(Number(e.currentTarget.value))
+          }}
+          onChange={(e) => {
+            const v = Number(e.target.value)
+            setCurrent(v)
+            if (!scrubbing) seekTo(v)
+          }}
+        />
+        <div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-muted-foreground">
+          <span>{formatAudioTime(current)}</span>
+          <span>{formatAudioTime(max)}</span>
+        </div>
+      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         {playing ? (
