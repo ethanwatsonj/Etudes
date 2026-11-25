@@ -19,10 +19,17 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 2px);
-  --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 4px);
+  --radius-sm: var(--etudes-radius-sm);
+  --radius-md: var(--etudes-radius);
+  --radius-lg: var(--etudes-radius-lg);
   --font-sans: var(--etudes-font-sans);
+  --font-mono: var(--etudes-font-mono);
+  --spacing-xs: var(--grabbit-space-xs);
+  --spacing-sm: var(--grabbit-space-sm);
+  --spacing-md: var(--grabbit-space-md);
+  --spacing-lg: var(--grabbit-space-lg);
+  --spacing-xl: var(--grabbit-space-xl);
+  --spacing-xxl: var(--grabbit-space-xxl);
 }
 
 * {
@@ -40,6 +47,8 @@ body {
   background: var(--etudes-bg);
   color: var(--etudes-fg);
   font-family: var(--etudes-font-sans);
+  font-size: var(--grabbit-type-body);
+  font-weight: 500;
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }

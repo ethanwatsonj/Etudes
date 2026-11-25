@@ -12,15 +12,16 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         className={cn(
-          'inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors',
+          'inline-flex items-center justify-center rounded-md text-[15px] font-semibold transition-colors',
           'disabled:pointer-events-none disabled:opacity-50 app-no-drag',
-          variant === 'default' && 'bg-primary text-primary-foreground hover:opacity-90',
-          variant === 'secondary' && 'bg-secondary text-secondary-foreground hover:opacity-90',
-          variant === 'ghost' && 'hover:bg-secondary',
-          variant === 'outline' && 'border border-border bg-transparent hover:bg-secondary',
-          size === 'default' && 'h-9 px-4 py-2',
-          size === 'sm' && 'h-8 px-3 text-xs',
-          size === 'lg' && 'h-10 px-6',
+          variant === 'default' && 'bg-primary text-primary-foreground hover:brightness-95',
+          variant === 'secondary' &&
+            'border border-border bg-card text-secondary-foreground hover:bg-muted',
+          variant === 'ghost' && 'font-medium hover:bg-secondary',
+          variant === 'outline' && 'border border-border bg-transparent font-medium hover:bg-secondary',
+          size === 'default' && 'h-10 px-4 py-2',
+          size === 'sm' && 'h-8 px-3 text-[13px] font-medium',
+          size === 'lg' && 'h-12 px-6',
           className
         )}
         {...props}
