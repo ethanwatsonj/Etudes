@@ -449,12 +449,6 @@ export function DiaryView(): React.JSX.Element {
 
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-3.5 py-4">
           <div className="rounded-2xl bg-card px-3 py-2.5 ring-1 ring-border/50">
-            <label
-              htmlFor={plannedInputId}
-              className="mb-1.5 block text-[11px] font-medium text-muted-foreground"
-            >
-              Add planned
-            </label>
             <div className="flex items-center gap-1.5">
               <Input
                 id={plannedInputId}
@@ -467,6 +461,7 @@ export function DiaryView(): React.JSX.Element {
                   }
                 }}
                 placeholder="Something to do…"
+                aria-label="Add planned"
                 className="h-9 min-w-0 flex-1 border-0 bg-transparent px-0 text-[13.5px] shadow-none focus-visible:ring-0"
                 disabled={loading}
               />
