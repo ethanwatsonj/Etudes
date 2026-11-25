@@ -237,25 +237,18 @@ export function CaloriesView(): React.JSX.Element {
 
         <button
           type="button"
-          className="mb-5 flex h-[348px] w-full cursor-pointer flex-col rounded-2xl border border-border bg-card/60 p-4 text-left transition-colors hover:bg-card"
+          className="mb-5 h-[300px] w-full cursor-pointer overflow-hidden rounded-2xl border border-border bg-card/60 p-3 text-left transition-colors hover:bg-card"
           onClick={() => setShowsWeekly((v) => !v)}
           aria-label={showsWeekly ? 'Show daily ring' : 'Show weekly chart'}
         >
-          <div className="flex min-h-0 flex-1 items-center justify-center">
-            {showsWeekly ? (
-              <WeeklyChart days={weekDays} totals={weekMap} goal={goal} className="min-h-0" />
-            ) : (
+          {showsWeekly ? (
+            <WeeklyChart days={weekDays} totals={weekMap} goal={goal} className="h-full" />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center">
               <CalorieRing consumed={consumed} goal={goal} />
-            )}
-          </div>
-          <p className="mt-2 shrink-0 text-center text-[11px] text-muted-foreground">
-            Tap to {showsWeekly ? 'show ring' : 'show week'}
-          </p>
+            </div>
+          )}
         </button>
-
-        <div className="mb-3">
-          <p className="text-sm font-medium text-muted-foreground">Food log</p>
-        </div>
 
         {(log?.entries.length ?? 0) === 0 ? (
           <div className="flex flex-col items-center gap-2 py-12 text-muted-foreground">
