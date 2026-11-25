@@ -740,6 +740,11 @@ export function createBrowserEtudesApi(): EtudesApi {
       const existing = store.diary[input.date]
       const createdAt = existing?.frontmatter.createdAt ?? nowIso()
       const updatedAt = nowIso()
+      // Match Electron: omitting accomplishments keeps existing items.
+      const accomplishments =
+        input.accomplishments !== undefined
+          ? input.accomplishments
+          : (existing?.frontmatter.accomplishments ?? [])
       const entry: DiaryEntry = {
         path: diaryRelativePath(input.date),
         date: input.date,
@@ -747,10 +752,10 @@ export function createBrowserEtudesApi(): EtudesApi {
         frontmatter: {
           id: existing?.frontmatter.id ?? `d_${input.date}`,
           date: input.date,
-          title: input.title,
+          title: input.title.trim(),
           tags: input.tags ?? existing?.frontmatter.tags ?? [],
           mood: existing?.frontmatter.mood ?? null,
-          accomplishments: input.accomplishments ?? [],
+          accomplishments,
           createdAt,
           updatedAt
         }

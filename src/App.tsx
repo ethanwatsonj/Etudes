@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Onboarding } from '@/shell/onboarding'
 import { SettingsView, Shell, type ShellModule } from '@/shell/Shell'
 import { DiaryView } from '@/modules/diary/DiaryView'
+import { flushDiaryIfNeeded } from '@/modules/diary/diary-flush'
 import { CaloriesView } from '@/modules/calories/CaloriesView'
 import { TagalogView } from '@/modules/tagalog/TagalogView'
 import { MediaView } from '@/modules/media/MediaView'
@@ -84,6 +85,13 @@ export default function App(): React.JSX.Element {
     await refreshBoot()
   }
 
+  async function navigate(next: ShellModule): Promise<void> {
+    if (module === 'diary' && next !== 'diary') {
+      await flushDiaryIfNeeded()
+    }
+    setModule(next)
+  }
+
   if (boot.status === 'loading') {
     return (
       <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
@@ -103,7 +111,7 @@ export default function App(): React.JSX.Element {
   }
 
   return (
-    <Shell module={module} onNavigate={setModule}>
+    <Shell module={module} onNavigate={(next) => void navigate(next)}>
       {module === 'diary' ? <DiaryView /> : null}
       {module === 'calories' ? <CaloriesView /> : null}
       {module === 'tagalog' ? <TagalogView /> : null}

@@ -119,7 +119,12 @@ export function getDiaryEntry(date: string): DiaryEntry | null {
   const dataRoot = requireDataRoot()
   const filePath = absoluteDiaryPath(dataRoot, date)
   if (!existsSync(filePath)) return null
-  return parseEntry(filePath, date)
+  try {
+    return parseEntry(filePath, date)
+  } catch {
+    // Corrupt markdown/frontmatter — treat as missing so the UI can reset cleanly.
+    return null
+  }
 }
 
 export function upsertDiaryEntry(input: DiaryUpsertInput): DiaryEntry {

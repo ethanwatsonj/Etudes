@@ -27,6 +27,7 @@ import type {
   DiarySessionTemplate
 } from '@/types/diary-sessions'
 import { DayPickerPanel } from './DayPickerPanel'
+import { registerDiaryFlush } from './diary-flush'
 import { dayOfMonth, shiftISODate, startOfMonth, weekdayShort } from './day-helpers'
 import { SessionRunner } from './SessionRunner'
 
@@ -222,6 +223,12 @@ export function DiaryView(): React.JSX.Element {
         if (generation !== loadGeneration.current) return
         if (latestDraft.current.selected !== date) return
         applyEntry(found, date)
+      } catch (err) {
+        if (generation !== loadGeneration.current) return
+        if (latestDraft.current.selected !== date) return
+        // Corrupt/unreadable day must not keep the previous day's fields painted.
+        applyEntry(null, date)
+        setStatus(err instanceof Error ? err.message : 'Could not load day')
       } finally {
         if (generation === loadGeneration.current) setLoading(false)
       }
@@ -333,10 +340,13 @@ export function DiaryView(): React.JSX.Element {
   }, [persistDraft])
 
   useEffect(() => {
+    registerDiaryFlush(flushIfDirty)
     return () => {
+      registerDiaryFlush(null)
+      // Best-effort if navigation did not await flushDiaryIfNeeded.
       if (dirtyRef.current) void persistDraft()
     }
-  }, [persistDraft])
+  }, [flushIfDirty, persistDraft])
 
   async function selectDay(date: string): Promise<void> {
     if (date === selected) {
