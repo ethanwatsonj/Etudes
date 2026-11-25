@@ -742,7 +742,7 @@ function AccomplishmentSection({
               <li
                 key={item.id}
                 className={cn(
-                  'group flex items-start gap-2 rounded-2xl px-2.5 py-2 transition-colors',
+                  'group flex items-center gap-2 rounded-2xl px-2.5 py-2 transition-colors',
                   'bg-card/80 ring-1 ring-border/40',
                   active && 'ring-[#8ECCFA]/70 bg-[#8ECCFA]/10',
                   doneList && !active && 'bg-card/50'
@@ -751,7 +751,7 @@ function AccomplishmentSection({
                 <button
                   type="button"
                   className={cn(
-                    'mt-0.5 flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full',
+                    'flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full',
                     doneList
                       ? 'bg-[#8ECCFA]/35 text-foreground'
                       : 'ring-1 ring-muted-foreground/30 hover:ring-foreground/40'
@@ -777,7 +777,7 @@ function AccomplishmentSection({
                 />
                 <div
                   className={cn(
-                    'mt-0.5 flex shrink-0 items-center gap-0.5',
+                    'flex shrink-0 items-center gap-0.5',
                     'opacity-100 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100'
                   )}
                 >
