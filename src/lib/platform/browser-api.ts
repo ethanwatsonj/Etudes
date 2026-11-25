@@ -281,6 +281,13 @@ export function createBrowserEtudesApi(): EtudesApi {
     return store.meta
   }
 
+  // Always start ready for annotate — never leave prefs without a data root.
+  if (!store.prefs.dataRoot) {
+    store.prefs = { dataRoot: BROWSER_DATA_ROOT }
+    touchMeta()
+    persist()
+  }
+
   const api: EtudesApi & { [BROWSER_MOCK_FLAG]: true } = {
     [BROWSER_MOCK_FLAG]: true,
 
