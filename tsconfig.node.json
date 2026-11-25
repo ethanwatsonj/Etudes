@@ -17,9 +17,14 @@
   },
   "include": [
     "electron.vite.config.ts",
+    "vite.config.web.ts",
     "electron/main/**/*",
     "electron/preload/**/*",
     "src/lib/**/*",
     "src/types/**/*"
+  ],
+  "exclude": [
+    "src/lib/platform.ts",
+    "src/lib/platform/**/*"
   ]
 }

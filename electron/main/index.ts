@@ -13,7 +13,8 @@ function createWindow(): void {
     minWidth: 800,
     minHeight: 560,
     titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 14, y: 14 },
+    // Align with the 48px sidebar brand row; Shell pads brand past these lights.
+    trafficLightPosition: { x: 16, y: 16 },
     backgroundColor: '#f7f7f5',
     show: false,
     webPreferences: {
