@@ -418,12 +418,12 @@ export function DiaryView(): React.JSX.Element {
   )
 
   return (
-    <div className="flex h-full min-h-0 flex-col md:flex-row">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-col md:flex-row">
       {/* Left: planned / done items */}
       <aside
         className={cn(
-          'flex min-h-0 shrink-0 flex-col border-border bg-secondary/30',
-          'border-b md:h-full md:w-[min(100%,24rem)] md:border-b-0 md:border-r'
+          'flex min-h-0 w-full shrink-0 flex-col border-border bg-secondary/30',
+          'border-b md:h-full md:w-96 md:border-b-0 md:border-r'
         )}
       >
         <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
@@ -518,13 +518,13 @@ export function DiaryView(): React.JSX.Element {
         </div>
       </aside>
 
-      {/* Right: detail of selected left item */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col overflow-auto px-5 py-6 md:px-8 md:py-8">
+      {/* Right: detail of selected left item — must keep min-w-0 or flex shrink collapses copy */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col self-stretch">
+        <div className="box-border flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-auto px-5 py-6 md:px-8 md:py-8">
           {!selected ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+            <div className="flex w-full flex-1 flex-col items-start justify-center gap-2">
               <p className="text-sm text-muted-foreground">Select an item</p>
-              <p className="max-w-xs text-[13px] text-muted-foreground/80">
+              <p className="max-w-md text-[13px] text-muted-foreground/80">
                 Timer, video, or a link shows here for that accomplishment.
               </p>
             </div>
@@ -579,30 +579,32 @@ function SelectedDetail({
   const done = isAccomplishmentDone(item)
 
   return (
-    <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
-      <div className="space-y-2">
+    <div className="flex w-full min-w-0 max-w-none flex-col gap-6">
+      <div className="w-full min-w-0 space-y-2">
         <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           {done ? 'Done' : 'Planned'}
         </p>
-        <h2 className="text-2xl font-semibold tracking-tight">{item.text}</h2>
+        <h2 className="w-full min-w-0 text-2xl font-semibold tracking-tight break-words">
+          {item.text}
+        </h2>
       </div>
 
       {item.sessionId ? (
         sessionLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : session ? (
-          <section className="space-y-3">
+          <section className="w-full min-w-0 space-y-3">
             <p className="text-[12px] font-medium text-muted-foreground">How</p>
-            <ul className="space-y-2">
+            <ul className="w-full space-y-2">
               {session.modes.map((mode) => {
                 const KindGlyph = sessionKindIcon(mode.kind)
                 return (
-                  <li key={mode.id}>
+                  <li key={mode.id} className="w-full min-w-0">
                     <button
                       type="button"
                       disabled={starting}
                       className={cn(
-                        'flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border',
+                        'flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-border',
                         'bg-card px-4 py-3.5 text-left transition-colors hover:bg-muted/40',
                         'disabled:cursor-not-allowed disabled:opacity-60'
                       )}
@@ -611,11 +613,11 @@ function SelectedDetail({
                       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#8ECCFA]/20">
                         <KindGlyph className="size-4" strokeWidth={1.75} aria-hidden />
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[15px] font-medium">{mode.label}</span>
-                        <span className="block text-[12px] text-muted-foreground">
+                      <span className="min-w-0 flex-1 overflow-hidden">
+                        <span className="block truncate text-[15px] font-medium">{mode.label}</span>
+                        <span className="block truncate text-[12px] text-muted-foreground">
                           {modeKindLabel(mode.kind)}
-                          {mode.url ? ` · ${mode.url.replace(/^https?:\/\//, '').slice(0, 40)}` : ''}
+                          {mode.url ? ` · ${mode.url.replace(/^https?:\/\//, '')}` : ''}
                         </span>
                       </span>
                     </button>
@@ -625,15 +627,15 @@ function SelectedDetail({
             </ul>
           </section>
         ) : (
-          <p className="text-sm text-muted-foreground">Session template missing for this item.</p>
+          <p className="w-full text-sm text-muted-foreground">Session template missing for this item.</p>
         )
       ) : (
-        <p className="text-sm leading-relaxed text-muted-foreground">
+        <p className="w-full max-w-xl text-sm leading-relaxed text-muted-foreground">
           Free note — check it off when you’re done, or plan Cleanup / Yoga from the left.
         </p>
       )}
 
-      <div className="flex flex-wrap gap-2 border-t border-border/60 pt-4">
+      <div className="flex w-full flex-wrap gap-2 border-t border-border/60 pt-4">
         <Button type="button" className="h-10 cursor-pointer rounded-xl px-4" onClick={onToggle}>
           {done ? 'Move to Planned' : 'Mark done'}
         </Button>
