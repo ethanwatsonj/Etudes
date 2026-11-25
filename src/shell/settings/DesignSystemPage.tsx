@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
 
 const NEUTRALS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const BLUES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
@@ -15,23 +16,73 @@ const STATUS = [
   { name: 'flamingo', varName: '--grabbit-flamingo' }
 ] as const
 
-const TYPE_SAMPLES: {
+/** Tailwind / shadcn / Linear-aligned scale on Geist (Google Fonts). */
+const TYPE_SCALE: {
   name: string
+  token: string
+  className: string
   size: string
+  leading: string
   weight: number
-  lineHeight?: string | number
+  note?: string
 }[] = [
-  { name: 'Caption', size: 'var(--grabbit-type-caption)', weight: 500 },
-  { name: 'Label', size: 'var(--grabbit-type-label)', weight: 500 },
-  { name: 'Button', size: 'var(--grabbit-type-button)', weight: 600 },
-  { name: 'Body', size: 'var(--grabbit-type-body)', weight: 500 },
   {
-    name: 'Body md',
-    size: 'var(--grabbit-type-body-md)',
-    weight: 400,
-    lineHeight: 'var(--grabbit-leading-body-md)'
+    name: 'xs',
+    token: '--grabbit-type-xs',
+    className: 'text-xs',
+    size: '0.75rem',
+    leading: '1rem',
+    weight: 400
   },
-  { name: 'Title', size: 'var(--grabbit-type-title)', weight: 600 }
+  {
+    name: 'sm',
+    token: '--grabbit-type-sm',
+    className: 'text-sm',
+    size: '0.875rem',
+    leading: '1.25rem',
+    weight: 400
+  },
+  {
+    name: 'base',
+    token: '--grabbit-type-base',
+    className: 'text-base',
+    size: '1rem',
+    leading: '1.5rem',
+    weight: 400
+  },
+  {
+    name: 'body-md',
+    token: '--grabbit-type-body-md',
+    className: 'text-body-md font-body-md leading-body-md',
+    size: '1rem',
+    leading: '1.5rem',
+    weight: 400,
+    note: 'Semantic body — Accomplishments titles, default copy'
+  },
+  {
+    name: 'lg',
+    token: '--grabbit-type-lg',
+    className: 'text-lg',
+    size: '1.125rem',
+    leading: '1.75rem',
+    weight: 400
+  },
+  {
+    name: 'xl',
+    token: '--grabbit-type-xl',
+    className: 'text-xl',
+    size: '1.25rem',
+    leading: '1.75rem',
+    weight: 500
+  },
+  {
+    name: '2xl',
+    token: '--grabbit-type-2xl',
+    className: 'text-2xl',
+    size: '1.5rem',
+    leading: '2rem',
+    weight: 500
+  }
 ]
 
 const SPACES = [
@@ -65,49 +116,76 @@ const SEMANTIC = [
 
 export function DesignSystemPage(): React.JSX.Element {
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h2 className="text-xl font-semibold tracking-tight">Design System</h2>
-        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          Geist kitchen sink — Grabbit tokens, colors, type, controls.
+    <div className="flex flex-col gap-10">
+      <header className="space-y-1">
+        <h2 className="text-xl font-medium leading-xl">Design System</h2>
+        <p className="text-sm text-muted-foreground">
+          Geist via Google Fonts · Tailwind / shadcn type scale · Grabbit color tokens
         </p>
       </header>
 
-      <SinkSection
-        title="Typeface"
-        description="Geist Sans for UI; Geist Mono for code. No other stacks."
-      >
-        <div className="space-y-3">
-          <p className="text-2xl font-semibold tracking-tight" style={{ fontFamily: 'var(--grabbit-font-sans)' }}>
-            Geist Sans — The quick brown fox jumps over the lazy dog
-          </p>
-          <p
-            className="text-base font-medium tracking-tight text-muted-foreground"
-            style={{ fontFamily: 'var(--grabbit-font-mono)' }}
-          >
-            Geist Mono — 0123456789 ABCDEF abcdef --font-mono
-          </p>
+      <SinkSection title="Typeface" description="Geist Sans for UI; Geist Mono for code.">
+        <div className="space-y-4 rounded-lg border border-border bg-card p-5">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Geist Sans</p>
+            <p className="mt-1 text-2xl font-normal leading-2xl" style={{ fontFamily: 'var(--grabbit-font-sans)' }}>
+              The quick brown fox jumps over the lazy dog
+            </p>
+          </div>
+          <div className="border-t border-border pt-4">
+            <p className="text-xs font-medium text-muted-foreground">Geist Mono</p>
+            <p
+              className="mt-1 text-sm leading-sm text-muted-foreground"
+              style={{ fontFamily: 'var(--grabbit-font-mono)' }}
+            >
+              0123456789 ABCDEF abcdef — font-mono
+            </p>
+          </div>
         </div>
       </SinkSection>
 
-      <SinkSection title="Type scale" description="--grabbit-type-* sizes on Geist.">
-        <ul className="space-y-3">
-          {TYPE_SAMPLES.map((sample) => (
-            <li key={sample.name} className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-4">
-              <span className="w-20 shrink-0 font-mono text-xs text-muted-foreground">{sample.name}</span>
-              <span
-                style={{
-                  fontFamily: 'var(--grabbit-font-sans)',
-                  fontSize: sample.size,
-                  fontWeight: sample.weight,
-                  lineHeight: sample.lineHeight ?? 1.35
-                }}
+      <SinkSection
+        title="Type scale"
+        description="Modern rem scale with matched leading. body-md is 16 / 24 @ 400."
+      >
+        <div className="overflow-hidden rounded-lg border border-border">
+          <div className="grid grid-cols-[5.5rem_4.5rem_3.5rem_3rem_1fr] gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground">
+            <span>Name</span>
+            <span>Size</span>
+            <span>Lead</span>
+            <span>Wt</span>
+            <span>Sample</span>
+          </div>
+          <ul className="divide-y divide-border">
+            {TYPE_SCALE.map((row) => (
+              <li
+                key={row.name}
+                className={cn(
+                  'grid grid-cols-[5.5rem_4.5rem_3.5rem_3rem_1fr] items-center gap-3 px-4 py-3',
+                  row.name === 'body-md' && 'bg-[#8ECCFA]/10'
+                )}
               >
-                Designing calm tools for everyday work
-              </span>
-            </li>
-          ))}
-        </ul>
+                <div className="min-w-0">
+                  <p className="font-mono text-xs text-foreground" title={row.token}>
+                    {row.name}
+                  </p>
+                  {row.note ? (
+                    <p className="mt-0.5 truncate text-[10px] text-muted-foreground">{row.note}</p>
+                  ) : null}
+                </div>
+                <span className="font-mono text-xs text-muted-foreground">{row.size}</span>
+                <span className="font-mono text-xs text-muted-foreground">{row.leading}</span>
+                <span className="font-mono text-xs text-muted-foreground">{row.weight}</span>
+                <p className={cn('min-w-0 text-foreground', row.className)} style={{ fontWeight: row.weight }}>
+                  Designing calm tools
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Aliases: caption→xs · label/button→sm · body/body-md→base · title→lg
+        </p>
       </SinkSection>
 
       <SinkSection title="Neutral" description="Palette.neutral[0…9]">
@@ -154,7 +232,7 @@ export function DesignSystemPage(): React.JSX.Element {
                 className="rounded-sm bg-primary"
                 style={{ width: `var(${space.varName})`, height: `var(${space.varName})` }}
               />
-              <span className="font-mono text-[11px] text-muted-foreground">{space.name}</span>
+              <span className="font-mono text-xs text-muted-foreground">{space.name}</span>
             </div>
           ))}
         </div>
@@ -168,13 +246,13 @@ export function DesignSystemPage(): React.JSX.Element {
                 className="size-14 border border-border bg-card"
                 style={{ borderRadius: `var(${radius.varName})` }}
               />
-              <span className="font-mono text-[11px] text-muted-foreground">{radius.name}</span>
+              <span className="font-mono text-xs text-muted-foreground">{radius.name}</span>
             </div>
           ))}
         </div>
       </SinkSection>
 
-      <SinkSection title="Buttons" description="shadcn Button variants · Geist 15px semibold.">
+      <SinkSection title="Buttons" description="shadcn Button variants.">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">
             <Button>Default</Button>
@@ -191,7 +269,7 @@ export function DesignSystemPage(): React.JSX.Element {
         </div>
       </SinkSection>
 
-      <SinkSection title="Fields" description="Input and Textarea on Geist Mono placeholders.">
+      <SinkSection title="Fields" description="Input and Textarea — font-normal on Geist.">
         <div className="max-w-md space-y-3">
           <Input placeholder="Text input" />
           <Input type="password" placeholder="Password" defaultValue="secret-demo" />
@@ -199,17 +277,15 @@ export function DesignSystemPage(): React.JSX.Element {
         </div>
       </SinkSection>
 
-      <SinkSection title="Token reference" description="Raw CSS custom properties (Geist stacks).">
-        <div className="overflow-x-auto rounded-md border border-border bg-card p-3">
-          <pre
-            className="text-xs leading-relaxed text-foreground"
-            style={{ fontFamily: 'var(--grabbit-font-mono)' }}
-          >
-            {`--grabbit-font-sans: 'Geist', sans-serif;
---grabbit-font-mono: 'Geist Mono', monospace;
---grabbit-type-body-md / leading-body-md /* 16px / 400 / 1.5 */
---etudes-accent: var(--grabbit-blue-2); /* #8ECCFA */
---etudes-font-display: var(--grabbit-font-sans);`}
+      <SinkSection title="Token reference" description="Type + font stacks.">
+        <div className="overflow-x-auto rounded-lg border border-border bg-card p-4">
+          <pre className="font-mono text-xs leading-relaxed text-foreground">
+            {`--grabbit-font-sans: 'Geist', …   /* Google Fonts */
+--grabbit-type-base / leading-base   /* 1rem / 1.5rem */
+--grabbit-type-body-md               /* = base */
+--grabbit-weight-body-md: 400
+--grabbit-leading-body-md: 1.5rem
+text-body-md font-body-md leading-body-md`}
           </pre>
         </div>
       </SinkSection>
@@ -228,9 +304,9 @@ function SinkSection({
 }): React.JSX.Element {
   return (
     <section className="space-y-3">
-      <div>
-        <h3 className="text-sm font-semibold tracking-tight">{title}</h3>
-        <p className="mt-0.5 text-sm text-muted-foreground md:text-xs">{description}</p>
+      <div className="space-y-0.5">
+        <h3 className="text-sm font-medium leading-sm">{title}</h3>
+        <p className="text-sm text-muted-foreground">{description}</p>
       </div>
       {children}
     </section>

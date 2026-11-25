@@ -1,64 +1,9 @@
 /*
   Grabbit design tokens — ported from Grabbit-iOS DesignTokens.swift
   Source: ~/Documents/GitHub/Grabbit-iOS/Grabbit/Design/DesignTokens.swift
-  Cross-check: grabbit-swiftui global.css (Electron CSS port of same palette)
+  Type scale aligned to Tailwind / shadcn / Linear conventions.
+  Geist + Geist Mono load from Google Fonts (see index.html).
 */
-
-@font-face {
-  font-family: 'Geist';
-  src: url('../assets/fonts/Geist-Regular.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Geist';
-  src: url('../assets/fonts/Geist-Medium.ttf') format('truetype');
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Geist';
-  src: url('../assets/fonts/Geist-SemiBold.ttf') format('truetype');
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Geist';
-  src: url('../assets/fonts/Geist-Bold.ttf') format('truetype');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Geist Mono';
-  src: url('../assets/fonts/GeistMono-Regular.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Geist Mono';
-  src: url('../assets/fonts/GeistMono-SemiBold.ttf') format('truetype');
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Geist Mono';
-  src: url('../assets/fonts/GeistMono-Bold.ttf') format('truetype');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
 
 :root {
   /* Palette.neutral — DesignTokens.Palette.neutral[0…9] */
@@ -107,18 +52,36 @@
   --grabbit-space-xl: 24px;
   --grabbit-space-xxl: 32px;
 
-  /* Typography — Geist only (no Inter / system-ui stacks) */
-  --grabbit-font-sans: 'Geist', sans-serif;
-  --grabbit-font-mono: 'Geist Mono', monospace;
-  --grabbit-type-caption: 11px;
-  --grabbit-type-label: 13px;
-  --grabbit-type-body: 16px;
-  /* Body md — body size at regular (400); use with font-body-md + leading-body-md */
-  --grabbit-type-body-md: var(--grabbit-type-body);
-  --grabbit-leading-body-md: 1.5;
-  --grabbit-type-title: 18px;
-  --grabbit-type-button: 15px;
+  /* Typography — Geist from Google Fonts */
+  --grabbit-font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --grabbit-font-mono: 'Geist Mono', ui-monospace, monospace;
+
+  /*
+    Modern type scale (Tailwind / shadcn defaults):
+    size / line-height in rem
+  */
+  --grabbit-type-xs: 0.75rem; /* 12 */
+  --grabbit-leading-xs: 1rem; /* 16 */
+  --grabbit-type-sm: 0.875rem; /* 14 */
+  --grabbit-leading-sm: 1.25rem; /* 20 */
+  --grabbit-type-base: 1rem; /* 16 */
+  --grabbit-leading-base: 1.5rem; /* 24 */
+  --grabbit-type-lg: 1.125rem; /* 18 */
+  --grabbit-leading-lg: 1.75rem; /* 28 */
+  --grabbit-type-xl: 1.25rem; /* 20 */
+  --grabbit-leading-xl: 1.75rem; /* 28 */
+  --grabbit-type-2xl: 1.5rem; /* 24 */
+  --grabbit-leading-2xl: 2rem; /* 32 */
+
+  /* Semantic aliases */
+  --grabbit-type-caption: var(--grabbit-type-xs);
+  --grabbit-type-label: var(--grabbit-type-sm);
+  --grabbit-type-body: var(--grabbit-type-base);
+  --grabbit-type-body-md: var(--grabbit-type-base);
+  --grabbit-leading-body-md: var(--grabbit-leading-base);
   --grabbit-weight-body-md: 400;
+  --grabbit-type-title: var(--grabbit-type-lg);
+  --grabbit-type-button: var(--grabbit-type-sm);
 
   /* Semantic light (default) — DesignTokens.Color */
   color-scheme: light;

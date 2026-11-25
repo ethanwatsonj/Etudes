@@ -33,7 +33,20 @@
   --spacing-lg: var(--grabbit-space-lg);
   --spacing-xl: var(--grabbit-space-xl);
   --spacing-xxl: var(--grabbit-space-xxl);
-  /* Type scale → text-* utilities (Geist / DesignTokens.Typography) */
+  /* Modern type scale → text-* / leading-* utilities */
+  --text-xs: var(--grabbit-type-xs);
+  --text-xs--line-height: var(--grabbit-leading-xs);
+  --text-sm: var(--grabbit-type-sm);
+  --text-sm--line-height: var(--grabbit-leading-sm);
+  --text-base: var(--grabbit-type-base);
+  --text-base--line-height: var(--grabbit-leading-base);
+  --text-lg: var(--grabbit-type-lg);
+  --text-lg--line-height: var(--grabbit-leading-lg);
+  --text-xl: var(--grabbit-type-xl);
+  --text-xl--line-height: var(--grabbit-leading-xl);
+  --text-2xl: var(--grabbit-type-2xl);
+  --text-2xl--line-height: var(--grabbit-leading-2xl);
+  /* Semantic aliases */
   --text-caption: var(--grabbit-type-caption);
   --text-label: var(--grabbit-type-label);
   --text-body: var(--grabbit-type-body);
@@ -43,6 +56,12 @@
   --text-button: var(--grabbit-type-button);
   --font-weight-body-md: var(--grabbit-weight-body-md);
   --leading-body-md: var(--grabbit-leading-body-md);
+  --leading-xs: var(--grabbit-leading-xs);
+  --leading-sm: var(--grabbit-leading-sm);
+  --leading-base: var(--grabbit-leading-base);
+  --leading-lg: var(--grabbit-leading-lg);
+  --leading-xl: var(--grabbit-leading-xl);
+  --leading-2xl: var(--grabbit-leading-2xl);
 }
 
 * {
@@ -64,8 +83,9 @@ body {
   background: var(--etudes-bg);
   color: var(--etudes-fg);
   font-family: var(--etudes-font-sans);
-  font-size: var(--grabbit-type-body);
-  font-weight: 500;
+  font-size: var(--grabbit-type-base);
+  font-weight: 400;
+  line-height: var(--grabbit-leading-base);
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -79,6 +99,7 @@ h4,
 h5,
 h6 {
   font-family: var(--etudes-font-display);
+  font-weight: inherit;
 }
 
 code,
