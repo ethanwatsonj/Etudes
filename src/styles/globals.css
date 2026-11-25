@@ -33,6 +33,14 @@
   --spacing-lg: var(--grabbit-space-lg);
   --spacing-xl: var(--grabbit-space-xl);
   --spacing-xxl: var(--grabbit-space-xxl);
+  /* Type scale → text-* utilities (Geist / DesignTokens.Typography) */
+  --text-caption: var(--grabbit-type-caption);
+  --text-label: var(--grabbit-type-label);
+  --text-body: var(--grabbit-type-body);
+  --text-body-md: var(--grabbit-type-body-md);
+  --text-title: var(--grabbit-type-title);
+  --text-button: var(--grabbit-type-button);
+  --font-weight-body-md: var(--grabbit-weight-body-md);
 }
 
 * {

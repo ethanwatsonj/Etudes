@@ -113,8 +113,11 @@
   --grabbit-type-caption: 11px;
   --grabbit-type-label: 13px;
   --grabbit-type-body: 16px;
+  /* Body md — DesignTokens.Typography.body (Geist Medium @ body size) */
+  --grabbit-type-body-md: var(--grabbit-type-body);
   --grabbit-type-title: 18px;
   --grabbit-type-button: 15px;
+  --grabbit-weight-body-md: 500;
 
   /* Semantic light (default) — DesignTokens.Color */
   color-scheme: light;
