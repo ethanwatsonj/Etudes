@@ -1,10 +1,10 @@
 import type { LucideIcon } from 'lucide-react'
-import { Flame, Languages, Settings, Trophy } from 'lucide-react'
+import { Flame, Images, Languages, Settings, Trophy } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { isElectron } from '@/lib/platform'
 
-export type ShellModule = 'diary' | 'calories' | 'tagalog' | 'settings'
+export type ShellModule = 'diary' | 'calories' | 'tagalog' | 'media' | 'settings'
 
 interface ShellProps {
   module: ShellModule
@@ -15,7 +15,8 @@ interface ShellProps {
 const PRIMARY_NAV: { id: Exclude<ShellModule, 'settings'>; label: string; Icon: LucideIcon }[] = [
   { id: 'diary', label: 'Accomplishments', Icon: Trophy },
   { id: 'calories', label: 'Calories', Icon: Flame },
-  { id: 'tagalog', label: 'Tagalog', Icon: Languages }
+  { id: 'tagalog', label: 'Tagalog', Icon: Languages },
+  { id: 'media', label: 'Media', Icon: Images }
 ]
 
 const SETTINGS_NAV = { id: 'settings' as const, label: 'Settings', Icon: Settings }

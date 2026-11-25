@@ -2,6 +2,7 @@ import { ipcMain, shell } from 'electron'
 import { IPC } from '../../src/lib/ipc'
 import type { CalorieQuickAdd } from '../../src/types/calories'
 import type { DiarySessionCompleteInput } from '../../src/types/diary-sessions'
+import type { MediaFilter } from '../../src/types/media'
 import type { TagalogProfile, TagalogProgressEvent, TagalogResourceInput } from '../../src/types/tagalog'
 import {
   ensureSchema,
@@ -20,6 +21,7 @@ import {
   listDiarySessions
 } from './fs/diary-sessions-io'
 import { addCalorieEntry, deleteCalorieEntry, getCalorieDay } from './fs/calories-io'
+import { listMedia, resolveMediaAbsolute } from './fs/media-io'
 import {
   appendTagalogProgress,
   getTagalogProfile,
@@ -107,4 +109,12 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.tagalogAppendProgress, (_e, event: TagalogProgressEvent) =>
     appendTagalogProgress(event)
   )
+
+  ipcMain.handle(IPC.mediaList, (_e, filter?: MediaFilter) => listMedia(filter ?? 'all'))
+  ipcMain.handle(IPC.mediaReveal, async (_e, relativePath: string) => {
+    const abs = resolveMediaAbsolute(relativePath)
+    if (!abs) return false
+    shell.showItemInFolder(abs)
+    return true
+  })
 }

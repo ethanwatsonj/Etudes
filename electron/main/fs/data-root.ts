@@ -72,6 +72,10 @@ export function ensureSchema(dataRoot: string): EtudesMeta {
   mkdirSync(join(dataRoot, 'tagalog', 'resources'), { recursive: true })
   mkdirSync(join(dataRoot, 'tagalog', 'reading'), { recursive: true })
   mkdirSync(join(dataRoot, 'tagalog', 'sessions'), { recursive: true })
+  // Browse-only media library — drop files here; AI organize is later.
+  mkdirSync(join(dataRoot, 'media', 'images'), { recursive: true })
+  mkdirSync(join(dataRoot, 'media', 'music'), { recursive: true })
+  mkdirSync(join(dataRoot, 'media', 'videos'), { recursive: true })
 
   const now = new Date().toISOString()
   const existing = readMeta(dataRoot)

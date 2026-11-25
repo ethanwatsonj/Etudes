@@ -3,6 +3,13 @@ import { join } from 'path'
 import { registerIpc } from './ipc'
 import { readPrefs, ensureSchema } from './fs/data-root'
 import { startWatching, stopWatching } from './fs/watcher'
+import {
+  registerMediaProtocolHandler,
+  registerMediaSchemePrivileged
+} from './media-protocol'
+
+// Custom media scheme privileges must be registered before ready.
+registerMediaSchemePrivileged()
 
 let mainWindow: BrowserWindow | null = null
 
@@ -41,6 +48,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  registerMediaProtocolHandler()
   registerIpc()
 
   const prefs = readPrefs()

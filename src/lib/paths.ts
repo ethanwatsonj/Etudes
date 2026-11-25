@@ -47,5 +47,22 @@ export function tagalogSessionRelativePath(date: string): string {
   return `tagalog/sessions/${y}/${m}/${date}.md`
 }
 
+/** Browse-only media library (images / music / videos). AI organize later. */
+export function mediaDir(): string {
+  return 'media'
+}
+
+export function mediaImagesDir(): string {
+  return 'media/images'
+}
+
+export function mediaMusicDir(): string {
+  return 'media/music'
+}
+
+export function mediaVideosDir(): string {
+  return 'media/videos'
+}
+
 export const SUGGESTED_DATA_ROOT =
   '~/Library/Mobile Documents/com~apple~CloudDocs/Etudes/'

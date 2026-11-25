@@ -4,6 +4,7 @@ import { SettingsView, Shell, type ShellModule } from '@/shell/Shell'
 import { DiaryView } from '@/modules/diary/DiaryView'
 import { CaloriesView } from '@/modules/calories/CaloriesView'
 import { TagalogView } from '@/modules/tagalog/TagalogView'
+import { MediaView } from '@/modules/media/MediaView'
 import { isElectron } from '@/lib/platform'
 import { BROWSER_DATA_ROOT } from '@/lib/platform/browser-api'
 import { installPlatformApi } from '@/lib/platform/install'
@@ -106,6 +107,7 @@ export default function App(): React.JSX.Element {
       {module === 'diary' ? <DiaryView /> : null}
       {module === 'calories' ? <CaloriesView /> : null}
       {module === 'tagalog' ? <TagalogView /> : null}
+      {module === 'media' ? <MediaView /> : null}
       {module === 'settings' ? (
         <SettingsView
           dataRoot={boot.dataRoot}

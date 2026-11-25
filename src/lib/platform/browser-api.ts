@@ -2,6 +2,7 @@ import {
   caloriesRelativePath,
   diaryRelativePath,
   diarySessionRelativePath,
+  mediaDir,
   tagalogResourcesDir
 } from '@/lib/paths'
 import { BROWSER_MOCK_FLAG } from '@/lib/platform'
@@ -23,6 +24,7 @@ import type {
   TagalogResourceInput,
   TagalogVocabCard
 } from '@/types/tagalog'
+import type { MediaFilter, MediaItem } from '@/types/media'
 
 const STORAGE_KEY = 'etudes.web.v1'
 export const BROWSER_DATA_ROOT = 'browser://etudes-data'
@@ -40,6 +42,7 @@ interface BrowserStore {
     reading: Record<string, TagalogReading>
     progress: TagalogProgressEvent[]
   }
+  media: MediaItem[]
 }
 
 function nowIso(): string {
@@ -103,6 +106,50 @@ const YOGA_STEPS: DiarySessionStep[] = [
     body: 'One pose of your choice. Thank yourself. Done.'
   }
 ]
+
+/** Tiny SVG placeholders so the browse UI has something to preview in annotate. */
+function svgDataUrl(label: string, fill: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240"><rect width="320" height="240" fill="${fill}"/><text x="160" y="125" text-anchor="middle" fill="#1a1a1a" font-family="system-ui,sans-serif" font-size="18">${label}</text></svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+function seedMedia(): MediaItem[] {
+  const now = nowIso()
+  return [
+    {
+      path: 'media/images/annotate-sky.svg',
+      name: 'annotate-sky.svg',
+      kind: 'image',
+      size: 420,
+      mtime: now,
+      url: svgDataUrl('Sky', '#8ECCFA')
+    },
+    {
+      path: 'media/images/annotate-stone.svg',
+      name: 'annotate-stone.svg',
+      kind: 'image',
+      size: 380,
+      mtime: now,
+      url: svgDataUrl('Stone', '#D4D0C8')
+    },
+    {
+      path: 'media/music/annotate-tone.mp3',
+      name: 'annotate-tone.mp3',
+      kind: 'audio',
+      size: 12000,
+      mtime: now,
+      url: ''
+    },
+    {
+      path: 'media/videos/annotate-clip.mp4',
+      name: 'annotate-clip.mp4',
+      kind: 'video',
+      size: 48000,
+      mtime: now,
+      url: ''
+    }
+  ]
+}
 
 function seedSessions(): Record<string, DiarySessionDetail> {
   const cleanup: DiarySessionDetail = {
@@ -204,7 +251,8 @@ function seedStore(): BrowserStore {
     tagalog: {
       ...emptyTagalog(),
       resources: { [sampleResource.frontmatter.id]: sampleResource }
-    }
+    },
+    media: seedMedia()
   }
 }
 
@@ -219,6 +267,9 @@ function loadStore(): BrowserStore {
     }
     if (!parsed.sessions || Object.keys(parsed.sessions).length === 0) {
       parsed.sessions = seedSessions()
+    }
+    if (!parsed.media || parsed.media.length === 0) {
+      parsed.media = seedMedia()
     }
     return parsed
   } catch {
@@ -556,6 +607,18 @@ export function createBrowserEtudesApi(): EtudesApi {
       persist()
       emit('tagalog')
       return event
+    },
+
+    mediaList: async (filter: MediaFilter = 'all') => {
+      if (!store.media) store.media = seedMedia()
+      const items =
+        filter === 'all' ? [...store.media] : store.media.filter((item) => item.kind === filter)
+      return { rootRelative: mediaDir(), items }
+    },
+
+    mediaReveal: async () => {
+      console.info('[etudes:web] mediaReveal is a no-op in the browser annotate shell')
+      return false
     },
 
     onDataChanged: (cb) => {

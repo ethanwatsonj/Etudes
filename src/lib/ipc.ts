@@ -13,6 +13,7 @@ import type {
   TagalogResourceInput,
   TagalogVocabCard
 } from '../types/tagalog'
+import type { MediaFilter, MediaListResult } from '../types/media'
 
 export interface EtudesMeta {
   schemaVersion: number
@@ -25,7 +26,7 @@ export interface EtudesPrefs {
   dataRoot: string | null
 }
 
-export type DataChangeKind = 'diary' | 'calories' | 'tagalog' | 'meta'
+export type DataChangeKind = 'diary' | 'calories' | 'tagalog' | 'media' | 'meta'
 
 export interface EtudesApi {
   prefsGet: () => Promise<EtudesPrefs>
@@ -53,6 +54,8 @@ export interface EtudesApi {
   tagalogListReading: () => Promise<TagalogReading[]>
   tagalogListProgress: (limit?: number) => Promise<TagalogProgressEvent[]>
   tagalogAppendProgress: (event: TagalogProgressEvent) => Promise<TagalogProgressEvent>
+  mediaList: (filter?: MediaFilter) => Promise<MediaListResult>
+  mediaReveal: (relativePath: string) => Promise<boolean>
   onDataChanged: (cb: (payload: { kind: DataChangeKind }) => void) => () => void
 }
 
@@ -82,5 +85,7 @@ export const IPC = {
   tagalogListReading: 'tagalog:list-reading',
   tagalogListProgress: 'tagalog:list-progress',
   tagalogAppendProgress: 'tagalog:append-progress',
+  mediaList: 'media:list',
+  mediaReveal: 'media:reveal',
   dataChanged: 'data:changed'
 } as const

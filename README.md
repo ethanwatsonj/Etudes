@@ -1,6 +1,6 @@
 # Etudes
 
-Personal productivity desktop app for macOS (Electron). V1 modules: accomplishment diary, calorie tracker, and Tagalog learning stubs. Data lives as editable files under a folder you choose (typically iCloud Drive).
+Personal productivity desktop app for macOS (Electron). Modules: accomplishment diary, calorie tracker, Tagalog learning stubs, and a browse-only media library. Data lives as editable files under a folder you choose (typically iCloud Drive).
 
 ## Stack
 
@@ -51,22 +51,27 @@ On first launch in Electron, pick a folder (suggested: `~/Library/Mobile Documen
 │   ├── entries/YYYY/MM/YYYY-MM-DD.md
 │   └── sessions/          # Cleanup / Yoga templates (YAML + guided MD)
 ├── calories/logs/YYYY/MM/YYYY-MM-DD.jsonl
-└── tagalog/
-    ├── profile.yaml
-    ├── progress.jsonl
-    ├── vocab/cards.jsonl
-    ├── resources/*.md
-    ├── reading/*.md
-    └── sessions/YYYY/MM/YYYY-MM-DD.md
+├── tagalog/
+│   ├── profile.yaml
+│   ├── progress.jsonl
+│   ├── vocab/cards.jsonl
+│   ├── resources/*.md
+│   ├── reading/*.md
+│   └── sessions/YYYY/MM/YYYY-MM-DD.md
+└── media/
+    ├── images/
+    ├── music/
+    └── videos/
 ```
 
 - Diary: Markdown with YAML frontmatter (`title`, `accomplishments[]`, notes body); session launchers under `diary/sessions/` log back into the day  
 - Calories: JSONL (one object per line) — stub UI only; full calorie work is later  
-- Tagalog: profile + resources + practice stubs (reading / flashcards / conversation); tutor/voice hooks are no-ops until secrets land
+- Tagalog: profile + resources + practice stubs (reading / flashcards / conversation); tutor/voice hooks are no-ops until secrets land  
+- Media: browse-only grid under `media/` (images / music / videos by extension); AI organize is later
 
 ## Intentionally out of v1 scaffold
 
-Agent UI, secrets vault / Deepgram, media viewer, brand fill-in, App Store packaging.
+Agent UI, secrets vault / Deepgram, AI media organize, brand fill-in, App Store packaging.
 
 ## Docs
 

@@ -4,6 +4,7 @@ import type { DiaryUpsertInput } from '../../src/types/diary'
 import type { DiarySessionCompleteInput } from '../../src/types/diary-sessions'
 import type { CalorieQuickAdd } from '../../src/types/calories'
 import type { TagalogProfile, TagalogProgressEvent, TagalogResourceInput } from '../../src/types/tagalog'
+import type { MediaFilter } from '../../src/types/media'
 
 const api: EtudesApi = {
   prefsGet: () => ipcRenderer.invoke(IPC.prefsGet),
@@ -36,6 +37,8 @@ const api: EtudesApi = {
   tagalogListProgress: (limit?: number) => ipcRenderer.invoke(IPC.tagalogListProgress, limit),
   tagalogAppendProgress: (event: TagalogProgressEvent) =>
     ipcRenderer.invoke(IPC.tagalogAppendProgress, event),
+  mediaList: (filter?: MediaFilter) => ipcRenderer.invoke(IPC.mediaList, filter),
+  mediaReveal: (relativePath: string) => ipcRenderer.invoke(IPC.mediaReveal, relativePath),
   onDataChanged: (cb) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: { kind: DataChangeKind }) =>
       cb(payload)

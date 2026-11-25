@@ -6,6 +6,7 @@ import { IPC, type DataChangeKind } from '../../../src/lib/ipc'
 let diaryWatcher: FSWatcher | null = null
 let caloriesWatcher: FSWatcher | null = null
 let tagalogWatcher: FSWatcher | null = null
+let mediaWatcher: FSWatcher | null = null
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
 function broadcast(kind: DataChangeKind): void {
@@ -21,9 +22,11 @@ export function stopWatching(): void {
   diaryWatcher?.close()
   caloriesWatcher?.close()
   tagalogWatcher?.close()
+  mediaWatcher?.close()
   diaryWatcher = null
   caloriesWatcher = null
   tagalogWatcher = null
+  mediaWatcher = null
 }
 
 export function startWatching(dataRoot: string): void {
@@ -31,6 +34,7 @@ export function startWatching(dataRoot: string): void {
   const diaryDir = join(dataRoot, 'diary')
   const caloriesDir = join(dataRoot, 'calories')
   const tagalogDir = join(dataRoot, 'tagalog')
+  const mediaDir = join(dataRoot, 'media')
 
   if (existsSync(diaryDir)) {
     diaryWatcher = watch(diaryDir, { recursive: true }, () => broadcast('diary'))
@@ -40,5 +44,8 @@ export function startWatching(dataRoot: string): void {
   }
   if (existsSync(tagalogDir)) {
     tagalogWatcher = watch(tagalogDir, { recursive: true }, () => broadcast('tagalog'))
+  }
+  if (existsSync(mediaDir)) {
+    mediaWatcher = watch(mediaDir, { recursive: true }, () => broadcast('media'))
   }
 }
