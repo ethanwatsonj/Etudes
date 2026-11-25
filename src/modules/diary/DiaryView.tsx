@@ -257,40 +257,42 @@ export function DiaryView(): React.JSX.Element {
       </div>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 md:gap-3 md:px-6">
-          <div className="min-w-0">
-            <p className="text-base font-medium md:text-sm">{formatDayLabel(selected)}</p>
-            <p className="font-mono text-xs text-muted-foreground md:text-[11px]">
-              {selected}
-              {isToday ? ' · today' : ''}
-              {!hasEntry && !loading ? ' · new' : ''}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {status ? <span className="text-xs text-muted-foreground">{status}</span> : null}
-            {dirty ? <span className="text-xs text-muted-foreground">Unsaved</span> : null}
-            <Button
-              size="sm"
-              className="min-h-10 min-w-20 md:min-h-8"
-              disabled={saving || loading}
-              onClick={() => void save()}
-            >
-              {saving ? 'Saving…' : hasEntry ? 'Save' : 'Create'}
-            </Button>
-          </div>
-        </div>
-
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto p-4 md:p-6">
-          <Input
-            value={title}
-            onChange={(e) => {
-              setTitle(e.target.value)
-              markDirty()
-            }}
-            placeholder="Day title"
-            className="h-12 border-0 bg-transparent px-0 text-xl font-semibold shadow-none focus-visible:ring-0 md:h-11"
-            disabled={loading}
-          />
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-xs text-muted-foreground md:text-[11px]">
+                <span className="font-medium text-foreground/80">{formatDayLabel(selected)}</span>
+                <span className="font-mono">
+                  {' '}
+                  · {selected}
+                  {isToday ? ' · today' : ''}
+                  {!hasEntry && !loading ? ' · new' : ''}
+                </span>
+              </p>
+              <Input
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value)
+                  markDirty()
+                }}
+                placeholder="Day title"
+                className="h-12 border-0 bg-transparent px-0 text-xl font-semibold shadow-none focus-visible:ring-0 md:h-11"
+                disabled={loading}
+              />
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 self-end pb-1">
+              {status ? <span className="text-xs text-muted-foreground">{status}</span> : null}
+              {dirty ? <span className="text-xs text-muted-foreground">Unsaved</span> : null}
+              <Button
+                size="sm"
+                className="min-h-10 min-w-20 md:min-h-8"
+                disabled={saving || loading}
+                onClick={() => void save()}
+              >
+                {saving ? 'Saving…' : hasEntry ? 'Save' : 'Create'}
+              </Button>
+            </div>
+          </div>
 
           <section className="space-y-3">
             <div className="flex items-baseline justify-between gap-3">
