@@ -39,7 +39,7 @@ export function Shell({ module, onNavigate, dataRoot, children }: ShellProps): R
               key={item.id}
               type="button"
               className={cn(
-                'app-no-drag rounded-md px-3 py-2 text-left text-sm transition-colors',
+                'app-no-drag cursor-pointer rounded-md px-3 py-2 text-left text-sm transition-colors',
                 module === item.id
                   ? 'bg-card text-foreground'
                   : 'text-muted-foreground hover:bg-card/70 hover:text-foreground'
