@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import {
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronUp,
@@ -25,6 +26,8 @@ import type {
   DiarySessionKind,
   DiarySessionTemplate
 } from '@/types/diary-sessions'
+import { DayPickerPanel } from './DayPickerPanel'
+import { dayOfMonth, shiftISODate, startOfMonth, weekdayShort } from './day-helpers'
 import { SessionRunner } from './SessionRunner'
 
 function sessionKindIcon(kind: DiarySessionKind): LucideIcon {
@@ -87,6 +90,16 @@ function formatDayLabel(date: string): string {
   }).format(new Date(y, m - 1, d))
 }
 
+function formatDayLabelShort(date: string): string {
+  const [y, m, d] = date.split('-').map(Number)
+  if (!y || !m || !d) return date
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric'
+  }).format(new Date(y, m - 1, d))
+}
+
 function newAccomplishmentId(): string {
   return `a_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
 }
@@ -111,6 +124,8 @@ export function DiaryView(): React.JSX.Element {
   const [sessions, setSessions] = useState<DiarySessionTemplate[]>([])
   const [activeSession, setActiveSession] = useState<DiarySessionDetail | null>(null)
   const [startingSessionId, setStartingSessionId] = useState<string | null>(null)
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  const [monthAnchor, setMonthAnchor] = useState(() => startOfMonth(todayISODate()))
   const plannedInputId = useId()
   const doneInputId = useId()
   const skipWatcherReload = useRef(false)
@@ -123,6 +138,7 @@ export function DiaryView(): React.JSX.Element {
     tags: [] as string[],
     accomplishments
   })
+  const entryDates = useMemo(() => new Set(items.map((item) => item.date)), [items])
 
   latestDraft.current = {
     selected,
@@ -263,9 +279,23 @@ export function DiaryView(): React.JSX.Element {
   }, [persistDraft])
 
   async function selectDay(date: string): Promise<void> {
-    if (date === selected) return
+    if (date === selected) {
+      setCalendarOpen(false)
+      return
+    }
     await flushIfDirty()
     setSelected(date)
+    setMonthAnchor(startOfMonth(date))
+    setCalendarOpen(false)
+  }
+
+  async function jumpByDays(delta: number): Promise<void> {
+    await selectDay(shiftISODate(selected, delta))
+  }
+
+  function toggleCalendar(): void {
+    setMonthAnchor(startOfMonth(selected))
+    setCalendarOpen((open) => !open)
   }
 
   async function startSession(template: DiarySessionTemplate): Promise<void> {
@@ -303,7 +333,10 @@ export function DiaryView(): React.JSX.Element {
   async function ensureToday(): Promise<void> {
     await flushIfDirty()
     // Jump to today without creating an empty day file or junk title.
-    setSelected(todayISODate())
+    const today = todayISODate()
+    setSelected(today)
+    setMonthAnchor(startOfMonth(today))
+    setCalendarOpen(false)
   }
 
   function addItem(kind: 'planned' | 'done'): void {
@@ -363,51 +396,141 @@ export function DiaryView(): React.JSX.Element {
     <div className="flex h-full min-h-0 flex-col md:flex-row">
       <div
         className={cn(
-          'flex shrink-0 flex-col border-border bg-secondary/40',
-          'border-b md:w-60 md:border-b-0 md:border-r'
+          'relative z-20 flex shrink-0 flex-col border-border bg-secondary/40',
+          'border-b md:w-64 md:border-b-0 md:border-r'
         )}
       >
-        <div className="flex items-center justify-end gap-2 border-b border-border px-3 py-2.5 md:py-3">
-          <Button
-            size="sm"
-            variant="secondary"
-            className="min-h-10 md:min-h-8"
-            onClick={() => void ensureToday()}
-          >
-            Today
-          </Button>
+        <div className="relative border-b border-border px-2 py-2 md:px-2.5 md:py-2.5">
+          <div className="flex h-10 items-center gap-0.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-8 cursor-pointer px-2 text-xs"
+              onClick={() => void jumpByDays(-1)}
+            >
+              Prev
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-8 cursor-pointer px-2 text-xs"
+              onClick={() => void ensureToday()}
+            >
+              Today
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-8 cursor-pointer px-2 text-xs"
+              onClick={() => void jumpByDays(1)}
+            >
+              Next
+            </Button>
+            <div className="ml-auto flex items-center gap-0.5">
+              <button
+                type="button"
+                className="inline-flex max-w-[7.5rem] cursor-pointer items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium hover:bg-muted md:max-w-[8.5rem]"
+                onClick={toggleCalendar}
+                aria-expanded={calendarOpen}
+                aria-label="Jump to date"
+              >
+                <span className="truncate">{formatDayLabelShort(selected)}</span>
+                <ChevronDown
+                  className={cn(
+                    'size-3.5 shrink-0 text-muted-foreground transition-transform',
+                    calendarOpen && 'rotate-180'
+                  )}
+                />
+              </button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className={cn('h-8 w-8 cursor-pointer p-0', calendarOpen && 'bg-muted')}
+                aria-label="Open calendar"
+                aria-pressed={calendarOpen}
+                onClick={toggleCalendar}
+              >
+                <CalendarDays className="size-4" aria-hidden />
+              </Button>
+            </div>
+          </div>
+
+          {calendarOpen ? (
+            <>
+              <button
+                type="button"
+                className="fixed inset-0 z-20 cursor-default"
+                aria-label="Dismiss calendar"
+                onClick={() => setCalendarOpen(false)}
+              />
+              <div className="absolute left-2 right-2 top-full z-30 mt-1.5 md:left-2.5 md:right-2.5">
+                <DayPickerPanel
+                  selected={selected}
+                  monthAnchor={monthAnchor}
+                  entryDates={entryDates}
+                  onSelect={(next) => void selectDay(next)}
+                  onMonthChange={setMonthAnchor}
+                  onClose={() => setCalendarOpen(false)}
+                />
+              </div>
+            </>
+          ) : null}
         </div>
+
         <ul className="flex gap-1 overflow-x-auto p-2 md:flex-1 md:flex-col md:overflow-auto">
           {items.length === 0 ? (
             <li className="px-2 py-3 text-sm leading-relaxed text-muted-foreground md:py-4 md:text-xs">
               No days yet.
             </li>
           ) : (
-            items.map((item) => (
-              <li key={item.date} className="shrink-0 md:w-full">
-                <button
-                  type="button"
-                  className={cn(
-                    'cursor-pointer rounded-md px-3 py-2.5 text-left transition-colors md:w-full md:px-2.5 md:py-2',
-                    'min-h-11 min-w-[9.5rem] md:min-h-0 md:min-w-0',
-                    selected === item.date ? 'bg-muted' : 'hover:bg-muted/50'
-                  )}
-                  onClick={() => void selectDay(item.date)}
-                >
-                  <span className="block truncate text-sm font-medium">{listDayTitle(item)}</span>
-                  <span className="mt-0.5 flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs text-muted-foreground md:text-[11px]">
-                      {item.date}
-                    </span>
-                    {item.accomplishmentCount > 0 ? (
-                      <span className="text-xs text-muted-foreground md:text-[11px]">
-                        {item.accomplishmentCount}
+            items.map((item) => {
+              const itemIsToday = item.date === todayISODate()
+              return (
+                <li key={item.date} className="shrink-0 md:w-full">
+                  <button
+                    type="button"
+                    className={cn(
+                      'flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors md:w-full',
+                      'min-h-11 min-w-[10.5rem] md:min-h-0 md:min-w-0',
+                      selected === item.date ? 'bg-muted' : 'hover:bg-muted/50'
+                    )}
+                    onClick={() => void selectDay(item.date)}
+                  >
+                    <span
+                      className={cn(
+                        'flex size-10 shrink-0 flex-col items-center justify-center rounded-md border border-border bg-card tabular-nums',
+                        selected === item.date && 'border-foreground/25 bg-background',
+                        itemIsToday && selected !== item.date && 'ring-1 ring-border'
+                      )}
+                    >
+                      <span className="text-[9px] font-medium uppercase leading-none text-muted-foreground">
+                        {weekdayShort(item.date).slice(0, 3)}
                       </span>
-                    ) : null}
-                  </span>
-                </button>
-              </li>
-            ))
+                      <span className="mt-0.5 text-sm font-semibold leading-none">
+                        {dayOfMonth(item.date)}
+                      </span>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">{listDayTitle(item)}</span>
+                      <span className="mt-0.5 flex items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          {item.date}
+                        </span>
+                        {item.accomplishmentCount > 0 ? (
+                          <span className="text-[11px] text-muted-foreground">
+                            {item.accomplishmentCount}
+                          </span>
+                        ) : null}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              )
+            })
           )}
         </ul>
       </div>
