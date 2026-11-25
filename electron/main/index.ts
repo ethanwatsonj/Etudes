@@ -55,7 +55,13 @@ function createWindow(): void {
   })
 
   mainWindow.on('ready-to-show', () => {
+    // Dev launches as "Electron" in the Dock — steal focus so the window isn't buried.
+    if (process.platform === 'darwin') {
+      app.focus({ steal: true })
+    }
     mainWindow?.show()
+    mainWindow?.focus()
+    mainWindow?.moveTop()
   })
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -75,12 +81,15 @@ app.whenReady().then(() => {
   registerIpc()
 
   // Dev Dock icon (packaged apps use the .icns in the app bundle).
+  // Menu bar may still say "Electron" in unpackaged dev — Dock tile uses this icon.
   if (process.platform === 'darwin') {
+    app.setName('Etudes')
     const iconPath = resolveAppIconPath()
     if (iconPath) {
       const img = nativeImage.createFromPath(iconPath)
       if (!img.isEmpty()) app.dock?.setIcon(img)
     }
+    app.dock?.show()
   }
 
   const prefs = readPrefs()
