@@ -9,7 +9,7 @@
   --primary-foreground: var(--etudes-accent-fg);
   --secondary: var(--etudes-sidebar);
   --secondary-foreground: var(--etudes-fg);
-  --muted: var(--etudes-sidebar);
+  --muted: var(--etudes-muted-bg);
   --muted-foreground: var(--etudes-muted);
   --accent: var(--etudes-sidebar);
   --accent-foreground: var(--etudes-fg);
