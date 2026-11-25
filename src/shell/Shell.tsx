@@ -12,7 +12,7 @@ interface ShellProps {
 }
 
 const NAV: { id: ShellModule; label: string }[] = [
-  { id: 'diary', label: 'Diary' },
+  { id: 'diary', label: 'Accomplishments' },
   { id: 'calories', label: 'Calories' },
   { id: 'tagalog', label: 'Tagalog' },
   { id: 'settings', label: 'Settings' }
@@ -24,15 +24,14 @@ export function Shell({ module, onNavigate, dataRoot, children }: ShellProps): R
   return (
     <div className="flex h-full bg-background text-foreground">
       <aside className="flex w-52 shrink-0 flex-col border-r border-border bg-secondary">
-        <div
-          className={cn(
-            'app-drag flex h-12 items-end pb-2 pr-4',
-            electron ? null : 'pl-4'
-          )}
-          style={electron ? { paddingLeft: TRAFFIC_LIGHT_PAD_LEFT } : undefined}
-        >
-          <span className="app-no-drag text-[15px] font-semibold tracking-tight">Etudes</span>
-        </div>
+        {/* Electron-only drag/traffic-light strip — no brand label; collapsed on web */}
+        {electron ? (
+          <div
+            className="app-drag h-10 shrink-0"
+            style={{ paddingLeft: TRAFFIC_LIGHT_PAD_LEFT }}
+            aria-hidden
+          />
+        ) : null}
         <nav className="flex flex-1 flex-col gap-1 p-2">
           {NAV.map((item) => (
             <button
@@ -57,7 +56,8 @@ export function Shell({ module, onNavigate, dataRoot, children }: ShellProps): R
         </div>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col">
-        <div className="app-drag h-12 shrink-0 border-b border-border" />
+        {/* Titlebar drag only in Electron; empty strip is wasted space in browser annotate */}
+        {electron ? <div className="app-drag h-10 shrink-0 border-b border-border" aria-hidden /> : null}
         <div className="min-h-0 flex-1 overflow-auto">{children}</div>
       </main>
     </div>
