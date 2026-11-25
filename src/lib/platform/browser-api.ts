@@ -34,7 +34,12 @@ import type {
   TagalogResourceInput,
   TagalogVocabCard
 } from '@/types/tagalog'
-import type { MediaFilter, MediaItem } from '@/types/media'
+import type {
+  MediaFilter,
+  MediaItem,
+  MediaOrganizeSuggestion
+} from '@/types/media'
+import { heuristicMediaOrganize } from '@/lib/media-organize'
 import { SECRET_SLOTS, type SecretSlotId, type SecretStatus } from '@/types/secrets'
 
 const STORAGE_KEY = 'etudes.web.v1'
@@ -158,6 +163,15 @@ function seedMedia(): MediaItem[] {
       size: 380,
       mtime: now,
       url: svgDataUrl('Stone', '#D4D0C8')
+    },
+    // Intentionally messy — wrong folder + noisy name — so Suggest organize is demoable on web.
+    {
+      path: 'media/music/IMG_9082 messy shot.PNG',
+      name: 'IMG_9082 messy shot.PNG',
+      kind: 'image',
+      size: 510,
+      mtime: now,
+      url: svgDataUrl('Messy', '#C8D9E8')
     },
     {
       path: 'media/music/annotate-tone.mp3',
@@ -298,6 +312,13 @@ function loadStore(): BrowserStore {
     }
     if (!parsed.media || parsed.media.length === 0) {
       parsed.media = seedMedia()
+    } else {
+      // Ensure organize demo file exists for try notes (wrong folder + noisy name).
+      const demoPath = 'media/music/IMG_9082 messy shot.PNG'
+      if (!parsed.media.some((m) => m.path === demoPath)) {
+        const demo = seedMedia().find((m) => m.path === demoPath)
+        if (demo) parsed.media.push(demo)
+      }
     }
     if (!parsed.calorieExtras) {
       parsed.calorieExtras = defaultCalorieExtras()
@@ -838,6 +859,40 @@ export function createBrowserEtudesApi(): EtudesApi {
       console.info('[etudes:web] mediaReveal is a no-op in the browser annotate shell')
       return false
     },
+
+    mediaOrganizeSuggest: async (relativePath: string) => {
+      if (!store.media) store.media = seedMedia()
+      const item = store.media.find((m) => m.path === relativePath)
+      if (!item) return null
+      return heuristicMediaOrganize(
+        item,
+        store.media.map((m) => m.path)
+      )
+    },
+
+    mediaOrganizeApply: async (suggestion: MediaOrganizeSuggestion) => {
+      if (!store.media) store.media = seedMedia()
+      if (!suggestion?.path || !suggestion?.suggestedPath) {
+        return { ok: false as const, reason: 'Invalid suggestion' }
+      }
+      const from = suggestion.path.replace(/\\/g, '/')
+      const to = suggestion.suggestedPath.replace(/\\/g, '/')
+      if (!from.startsWith('media/') || !to.startsWith('media/') || to.includes('..')) {
+        return { ok: false as const, reason: 'Paths must stay under media/' }
+      }
+      const idx = store.media.findIndex((m) => m.path === from)
+      if (idx < 0) return { ok: false as const, reason: 'Source file not found' }
+      if (from !== to && store.media.some((m) => m.path === to)) {
+        return { ok: false as const, reason: 'Destination already exists' }
+      }
+      const name = to.slice(to.lastIndexOf('/') + 1)
+      store.media[idx] = { ...store.media[idx], path: to, name }
+      persist()
+      emit('media')
+      return { ok: true as const, path: to }
+    },
+
+    mediaOrganizeDismiss: async () => true,
 
     secretsEncryption: async () => ({
       available: true,

@@ -1,15 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import {
+  ArrowRight,
   FileAudio,
   FileVideo,
   FolderOpen,
   Image as ImageIcon,
-  Images
+  Images,
+  Sparkles,
+  X
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { isElectron } from '@/lib/platform'
 import { cn } from '@/lib/utils'
-import type { MediaFilter, MediaItem, MediaKind } from '@/types/media'
+import type {
+  MediaFilter,
+  MediaItem,
+  MediaKind,
+  MediaOrganizeSuggestion
+} from '@/types/media'
 
 const FILTERS: { id: MediaFilter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -104,13 +112,122 @@ function PreviewPane({ item }: { item: MediaItem }): React.JSX.Element {
   )
 }
 
+interface SuggestSheetProps {
+  suggestion: MediaOrganizeSuggestion
+  busy: boolean
+  applyError: string | null
+  titleId: string
+  onDismiss: () => void
+  onAccept: () => void
+}
+
+/** Mobile: bottom sheet (More-aware). Desktop: centered card. Propose-only until Accept. */
+function SuggestSheet({
+  suggestion,
+  busy,
+  applyError,
+  titleId,
+  onDismiss,
+  onAccept
+}: SuggestSheetProps): React.JSX.Element {
+  const unchanged = suggestion.path === suggestion.suggestedPath
+
+  return (
+    <div className="fixed inset-0 z-50" role="presentation">
+      <button
+        type="button"
+        aria-label="Dismiss suggestion"
+        className="absolute inset-0 cursor-pointer bg-foreground/25"
+        onClick={onDismiss}
+        disabled={busy}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={cn(
+          'absolute inset-x-0 bottom-0 flex max-h-[85%] flex-col',
+          'rounded-t-xl border border-border bg-card shadow-lg',
+          'pb-[env(safe-area-inset-bottom)]',
+          'md:inset-auto md:left-1/2 md:top-1/2 md:w-full md:max-w-md',
+          'md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:pb-0'
+        )}
+      >
+        <div className="flex flex-col items-center pt-2.5 md:hidden">
+          <div className="h-1 w-9 rounded-full bg-border" aria-hidden />
+        </div>
+        <div className="flex w-full items-start justify-between gap-3 px-4 pb-2 pt-3 md:px-5 md:pt-5">
+          <div className="min-w-0 space-y-1">
+            <h2 id={titleId} className="text-sm font-semibold tracking-tight text-foreground">
+              Organize suggestion
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {suggestion.provider === 'ai' ? 'AI proposal' : 'Heuristic proposal'} — nothing
+              moves until you Accept.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="cursor-pointer rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={onDismiss}
+            disabled={busy}
+            aria-label="Close"
+          >
+            <X className="size-4" strokeWidth={1.75} aria-hidden />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-3 overflow-auto px-4 pb-3 md:px-5">
+          <div className="space-y-2 rounded-md border border-border bg-muted/20 p-3">
+            <p className="break-all font-mono text-[11px] text-muted-foreground">{suggestion.path}</p>
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <ArrowRight className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
+              <span className="sr-only">to</span>
+            </div>
+            <p className="break-all font-mono text-[12px] font-medium text-foreground">
+              {suggestion.suggestedPath}
+            </p>
+          </div>
+          {suggestion.rationale ? (
+            <p className="text-sm leading-relaxed text-muted-foreground">{suggestion.rationale}</p>
+          ) : null}
+          {unchanged ? (
+            <p className="text-xs text-muted-foreground">Path unchanged — Accept keeps the file as-is.</p>
+          ) : null}
+          {applyError ? <p className="text-sm text-destructive">{applyError}</p> : null}
+        </div>
+
+        <div className="flex gap-2 border-t border-border px-4 py-3 md:px-5 md:py-4">
+          <Button
+            variant="secondary"
+            className="min-h-11 flex-1 md:min-h-10"
+            onClick={onDismiss}
+            disabled={busy}
+          >
+            Dismiss
+          </Button>
+          <Button className="min-h-11 flex-1 md:min-h-10" onClick={onAccept} disabled={busy}>
+            {busy ? 'Applying…' : 'Accept'}
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function MediaView(): React.JSX.Element {
   const electron = isElectron()
+  const suggestTitleId = useId()
   const [filter, setFilter] = useState<MediaFilter>('all')
   const [items, setItems] = useState<MediaItem[]>([])
   const [rootRelative, setRootRelative] = useState('media')
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [suggestBusy, setSuggestBusy] = useState(false)
+  const [applyBusy, setApplyBusy] = useState(false)
+  const [suggestion, setSuggestion] = useState<MediaOrganizeSuggestion | null>(null)
+  const [applyError, setApplyError] = useState<string | null>(null)
+  const [suggestError, setSuggestError] = useState<string | null>(null)
 
   const refresh = useCallback(async (nextFilter: MediaFilter) => {
     setLoading(true)
@@ -137,10 +254,68 @@ export function MediaView(): React.JSX.Element {
     })
   }, [filter, refresh])
 
+  useEffect(() => {
+    if (!suggestion) return
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && !applyBusy) {
+        setSuggestion(null)
+        setApplyError(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [suggestion, applyBusy])
+
   const selected = useMemo(
     () => items.find((item) => item.path === selectedPath) ?? null,
     [items, selectedPath]
   )
+
+  const runSuggest = async (): Promise<void> => {
+    if (!selected) return
+    setSuggestBusy(true)
+    setSuggestError(null)
+    setApplyError(null)
+    try {
+      const next = await window.etudes.mediaOrganizeSuggest(selected.path)
+      if (!next) {
+        setSuggestError('No suggestion for this file.')
+        return
+      }
+      setSuggestion(next)
+    } catch (err) {
+      setSuggestError(err instanceof Error ? err.message : 'Suggest failed')
+    } finally {
+      setSuggestBusy(false)
+    }
+  }
+
+  const dismissSuggest = async (): Promise<void> => {
+    if (applyBusy) return
+    await window.etudes.mediaOrganizeDismiss()
+    setSuggestion(null)
+    setApplyError(null)
+  }
+
+  const acceptSuggest = async (): Promise<void> => {
+    if (!suggestion) return
+    setApplyBusy(true)
+    setApplyError(null)
+    try {
+      const result = await window.etudes.mediaOrganizeApply(suggestion)
+      if (!result.ok) {
+        setApplyError(result.reason)
+        return
+      }
+      setSuggestion(null)
+      setSelectedPath(result.path)
+      await refresh(filter)
+    } catch (err) {
+      setApplyError(err instanceof Error ? err.message : 'Apply failed')
+    } finally {
+      setApplyBusy(false)
+    }
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:gap-6 md:p-8">
@@ -149,8 +324,8 @@ export function MediaView(): React.JSX.Element {
           <h2 className="text-xl font-semibold tracking-tight">Media</h2>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             Browse images, music, and videos under{' '}
-            <span className="font-mono text-[12px]">{rootRelative}/</span>. Browse-only —
-            AI organize later.
+            <span className="font-mono text-[12px]">{rootRelative}/</span>. Suggest
+            organize proposes a tidy name and folder — nothing moves until you Accept.
           </p>
         </div>
         {electron ? (
@@ -255,19 +430,33 @@ export function MediaView(): React.JSX.Element {
                     {selected.kind} · {formatBytes(selected.size)} · {formatMtime(selected.mtime)}
                   </p>
                 </div>
-                {electron ? (
+                <div className="flex flex-col gap-2">
                   <Button
-                    variant="secondary"
                     className="min-h-11 w-full md:min-h-10"
-                    onClick={() => void window.etudes.mediaReveal(selected.path)}
+                    onClick={() => void runSuggest()}
+                    disabled={suggestBusy}
                   >
-                    Show in Finder
+                    <Sparkles className="size-4" strokeWidth={1.75} aria-hidden />
+                    {suggestBusy ? 'Suggesting…' : 'Suggest organize'}
                   </Button>
-                ) : (
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    Browser annotate uses mock placeholders — real files need Electron.
-                  </p>
-                )}
+                  {electron ? (
+                    <Button
+                      variant="secondary"
+                      className="min-h-11 w-full md:min-h-10"
+                      onClick={() => void window.etudes.mediaReveal(selected.path)}
+                    >
+                      Show in Finder
+                    </Button>
+                  ) : (
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      Browser annotate uses mock placeholders — Accept still updates the mock
+                      library.
+                    </p>
+                  )}
+                  {suggestError ? (
+                    <p className="text-sm text-destructive">{suggestError}</p>
+                  ) : null}
+                </div>
               </>
             ) : (
               <p className="text-sm text-muted-foreground">Select a file to preview.</p>
@@ -275,6 +464,17 @@ export function MediaView(): React.JSX.Element {
           </aside>
         </div>
       )}
+
+      {suggestion ? (
+        <SuggestSheet
+          suggestion={suggestion}
+          busy={applyBusy}
+          applyError={applyError}
+          titleId={suggestTitleId}
+          onDismiss={() => void dismissSuggest()}
+          onAccept={() => void acceptSuggest()}
+        />
+      ) : null}
     </div>
   )
 }

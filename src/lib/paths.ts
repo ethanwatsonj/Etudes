@@ -59,7 +59,7 @@ export function tagalogSessionRelativePath(date: string): string {
   return `tagalog/sessions/${y}/${m}/${date}.md`
 }
 
-/** Browse-only media library (images / music / videos). AI organize later. */
+/** Media library (images / music / videos). Organize is propose-only until Accept. */
 export function mediaDir(): string {
   return 'media'
 }

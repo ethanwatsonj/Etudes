@@ -10,7 +10,7 @@ import type {
 } from '../../src/types/calories'
 import type { SecretSlotId } from '../../src/types/secrets'
 import type { TagalogProfile, TagalogProgressEvent, TagalogResourceInput } from '../../src/types/tagalog'
-import type { MediaFilter } from '../../src/types/media'
+import type { MediaFilter, MediaOrganizeSuggestion } from '../../src/types/media'
 
 const api: EtudesApi = {
   prefsGet: () => ipcRenderer.invoke(IPC.prefsGet),
@@ -57,6 +57,11 @@ const api: EtudesApi = {
     ipcRenderer.invoke(IPC.tagalogAppendProgress, event),
   mediaList: (filter?: MediaFilter) => ipcRenderer.invoke(IPC.mediaList, filter),
   mediaReveal: (relativePath: string) => ipcRenderer.invoke(IPC.mediaReveal, relativePath),
+  mediaOrganizeSuggest: (relativePath: string) =>
+    ipcRenderer.invoke(IPC.mediaOrganizeSuggest, relativePath),
+  mediaOrganizeApply: (suggestion: MediaOrganizeSuggestion) =>
+    ipcRenderer.invoke(IPC.mediaOrganizeApply, suggestion),
+  mediaOrganizeDismiss: () => ipcRenderer.invoke(IPC.mediaOrganizeDismiss),
   secretsEncryption: () => ipcRenderer.invoke(IPC.secretsEncryption),
   secretsList: () => ipcRenderer.invoke(IPC.secretsList),
   secretsSet: (id: SecretSlotId, value: string) => ipcRenderer.invoke(IPC.secretsSet, id, value),

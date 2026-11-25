@@ -7,7 +7,7 @@ import type {
   CalorieUpdateInput
 } from '../../src/types/calories'
 import type { DiarySessionCompleteInput } from '../../src/types/diary-sessions'
-import type { MediaFilter } from '../../src/types/media'
+import type { MediaFilter, MediaOrganizeSuggestion } from '../../src/types/media'
 import type { SecretSlotId } from '../../src/types/secrets'
 import type { TagalogProfile, TagalogProgressEvent, TagalogResourceInput } from '../../src/types/tagalog'
 import { completeAi, getAiAvailability } from './ai/provider'
@@ -41,6 +41,7 @@ import {
   upsertSavedFood
 } from './fs/calories-io'
 import { listMedia, resolveMediaAbsolute } from './fs/media-io'
+import { applyOrganize, suggestOrganize } from './fs/media-organize'
 import {
   deleteSecret,
   getEncryptionInfo,
@@ -157,6 +158,13 @@ export function registerIpc(): void {
     shell.showItemInFolder(abs)
     return true
   })
+  ipcMain.handle(IPC.mediaOrganizeSuggest, async (_e, relativePath: string) =>
+    suggestOrganize(relativePath)
+  )
+  ipcMain.handle(IPC.mediaOrganizeApply, (_e, suggestion: MediaOrganizeSuggestion) =>
+    applyOrganize(suggestion)
+  )
+  ipcMain.handle(IPC.mediaOrganizeDismiss, () => true)
 
   ipcMain.handle(IPC.secretsEncryption, () => getEncryptionInfo())
   ipcMain.handle(IPC.secretsList, () => listSecretStatuses())

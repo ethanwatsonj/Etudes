@@ -22,7 +22,12 @@ import type {
   TagalogResourceInput,
   TagalogVocabCard
 } from '../types/tagalog'
-import type { MediaFilter, MediaListResult } from '../types/media'
+import type {
+  MediaFilter,
+  MediaListResult,
+  MediaOrganizeApplyResult,
+  MediaOrganizeSuggestion
+} from '../types/media'
 import type { AiAvailability, AiCompleteInput, AiCompleteResult } from '../types/ai'
 import type {
   SecretSlotId,
@@ -79,6 +84,10 @@ export interface EtudesApi {
   tagalogAppendProgress: (event: TagalogProgressEvent) => Promise<TagalogProgressEvent>
   mediaList: (filter?: MediaFilter) => Promise<MediaListResult>
   mediaReveal: (relativePath: string) => Promise<boolean>
+  /** Propose rename/move — never writes until mediaOrganizeApply */
+  mediaOrganizeSuggest: (relativePath: string) => Promise<MediaOrganizeSuggestion | null>
+  mediaOrganizeApply: (suggestion: MediaOrganizeSuggestion) => Promise<MediaOrganizeApplyResult>
+  mediaOrganizeDismiss: () => Promise<boolean>
   /** Secrets — status/set/delete only; never returns raw key values to renderer */
   secretsEncryption: () => Promise<SecretsEncryptionInfo>
   secretsList: () => Promise<SecretStatus[]>
@@ -129,6 +138,9 @@ export const IPC = {
   tagalogAppendProgress: 'tagalog:append-progress',
   mediaList: 'media:list',
   mediaReveal: 'media:reveal',
+  mediaOrganizeSuggest: 'media:organize-suggest',
+  mediaOrganizeApply: 'media:organize-apply',
+  mediaOrganizeDismiss: 'media:organize-dismiss',
   secretsEncryption: 'secrets:encryption',
   secretsList: 'secrets:list',
   secretsSet: 'secrets:set',

@@ -71,13 +71,13 @@ On first launch in Electron, pick a folder (suggested: `~/Library/Mobile Documen
 - Diary: Markdown with YAML frontmatter (`title`, `accomplishments[]`, notes body); session launchers under `diary/sessions/` log back into the day  
 - Calories: JSONL day logs + goals/foods/weights — iPhone calorie-tracker parity (ring, calendar, quick add, My Foods, goals); voice entry later  
 - Tagalog: profile + resources + practice stubs (reading / flashcards / conversation); tutor hooks call the shared AI port (still stubbed until a provider adapter lands)
-- Media: browse-only grid under `media/` (images / music / videos by extension); AI organize is later
+- Media: grid under `media/` (images / music / videos by extension); **Suggest organize** proposes rename/move (heuristic today; AI when provider adapter lands) — nothing moves until Accept
 - Secrets: Electron `safeStorage` under `userData/secrets/` (never the data root); Settings → API keys stub for `ai.default`
 - AI: provider-agnostic `AiPort` + IPC (`ai:status` / `ai:complete`) — no vendor SDKs yet
 
 ## Intentionally deferred
 
-Agent chat UI, voice / STT (Deepgram or otherwise), AI media organize, brand fill-in, App Store packaging.
+Agent chat UI, voice / STT (Deepgram or otherwise), real vendor AI adapters, brand fill-in, App Store packaging.
 
 ## Docs
 
