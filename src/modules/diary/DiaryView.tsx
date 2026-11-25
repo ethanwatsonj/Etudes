@@ -100,12 +100,33 @@ function formatDayLabelShort(date: string): string {
   }).format(new Date(y, m - 1, d))
 }
 
+/** Seeded / legacy junk titles that should read as blank in the editor. */
+function isJunkDayTitle(title: string, date: string): boolean {
+  const stored = title.trim()
+  if (!stored) return true
+  if (stored === date) return true
+  if (/^today$/i.test(stored)) return true
+  return false
+}
+
 function newAccomplishmentId(): string {
   return `a_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
 }
 
 function nowIso(): string {
   return new Date().toISOString()
+}
+
+function draftFingerprint(draft: {
+  title: string
+  body: string
+  accomplishments: DiaryAccomplishment[]
+}): string {
+  return JSON.stringify({
+    title: draft.title,
+    body: draft.body,
+    accomplishments: draft.accomplishments
+  })
 }
 
 export function DiaryView(): React.JSX.Element {
@@ -131,21 +152,37 @@ export function DiaryView(): React.JSX.Element {
   const skipWatcherReload = useRef(false)
   const dirtyRef = useRef(false)
   const saveInFlight = useRef<Promise<void> | null>(null)
+  const loadGeneration = useRef(0)
+  const navInFlight = useRef<Promise<void> | null>(null)
   const latestDraft = useRef({
     selected,
     title,
     body,
     tags: [] as string[],
-    accomplishments
+    accomplishments,
+    exists: false
   })
   const entryDates = useMemo(() => new Set(items.map((item) => item.date)), [items])
+  const listItems = useMemo(() => {
+    if (entryDates.has(selected)) return items
+    // Day jump can land on a day with no file yet — keep it visible in the rail.
+    const placeholder: DiaryListItem = {
+      date: selected,
+      title: '',
+      path: '',
+      tags: [],
+      accomplishmentCount: 0
+    }
+    return [placeholder, ...items]
+  }, [items, selected, entryDates])
 
   latestDraft.current = {
     selected,
     title,
     body,
     tags: entry?.frontmatter.tags ?? [],
-    accomplishments
+    accomplishments,
+    exists: entry !== null
   }
 
   const refreshList = useCallback(async () => {
@@ -166,7 +203,7 @@ export function DiaryView(): React.JSX.Element {
     setEntry(found)
     const stored = found?.frontmatter.title?.trim() ?? ''
     // Quiet default: no seeded "Today" / date-as-title junk labels.
-    setTitle(stored && stored !== date ? stored : '')
+    setTitle(isJunkDayTitle(stored, date) ? '' : stored)
     setBody(found?.body ?? '')
     setAccomplishments(found?.frontmatter.accomplishments ?? [])
     setPlannedDraft('')
@@ -178,12 +215,15 @@ export function DiaryView(): React.JSX.Element {
 
   const loadEntry = useCallback(
     async (date: string) => {
+      const generation = ++loadGeneration.current
       setLoading(true)
       try {
         const found = await window.etudes.diaryGet(date)
+        if (generation !== loadGeneration.current) return
+        if (latestDraft.current.selected !== date) return
         applyEntry(found, date)
       } finally {
-        setLoading(false)
+        if (generation === loadGeneration.current) setLoading(false)
       }
     },
     [applyEntry]
@@ -199,6 +239,20 @@ export function DiaryView(): React.JSX.Element {
     const cleaned = draft.accomplishments
       .map((item) => ({ ...item, text: item.text.trim() }))
       .filter((item) => item.text.length > 0)
+    const empty =
+      !draft.title.trim() && !draft.body.trim() && cleaned.length === 0
+
+    // Day jump onto an empty day must not create a junk file until the user types.
+    if (empty && !draft.exists) {
+      dirtyRef.current = false
+      setDirty(false)
+      setStatus(null)
+      return
+    }
+
+    const fingerprint = draftFingerprint(draft)
+    dirtyRef.current = false
+    setDirty(false)
 
     setSaving(true)
     const run = (async () => {
@@ -211,14 +265,20 @@ export function DiaryView(): React.JSX.Element {
           tags: draft.tags,
           accomplishments: cleaned
         })
-        if (latestDraft.current.selected === draft.selected) {
-          applyEntry(saved, draft.selected)
-          setStatus('Saved')
-        } else {
-          dirtyRef.current = false
-          setDirty(false)
-        }
         await refreshList()
+        if (latestDraft.current.selected !== draft.selected) return
+        // Edits during save: keep local draft dirty; don't clobber with stale response.
+        if (
+          dirtyRef.current ||
+          draftFingerprint(latestDraft.current) !== fingerprint
+        ) {
+          dirtyRef.current = true
+          setDirty(true)
+          setStatus(null)
+          return
+        }
+        applyEntry(saved, draft.selected)
+        setStatus('Saved')
       } finally {
         setSaving(false)
         saveInFlight.current = null
@@ -283,14 +343,21 @@ export function DiaryView(): React.JSX.Element {
       setCalendarOpen(false)
       return
     }
-    await flushIfDirty()
-    setSelected(date)
-    setMonthAnchor(startOfMonth(date))
-    setCalendarOpen(false)
+    const run = (async () => {
+      if (navInFlight.current) await navInFlight.current
+      await flushIfDirty()
+      setSelected(date)
+      setMonthAnchor(startOfMonth(date))
+      setCalendarOpen(false)
+    })()
+    navInFlight.current = run.finally(() => {
+      if (navInFlight.current === run) navInFlight.current = null
+    })
+    await run
   }
 
   async function jumpByDays(delta: number): Promise<void> {
-    await selectDay(shiftISODate(selected, delta))
+    await selectDay(shiftISODate(latestDraft.current.selected, delta))
   }
 
   function toggleCalendar(): void {
@@ -316,9 +383,11 @@ export function DiaryView(): React.JSX.Element {
     }
   }
 
-  function handleSessionCompleted(entry: DiaryEntry): void {
+  function handleSessionCompleted(saved: DiaryEntry): void {
     skipWatcherReload.current = true
-    applyEntry(entry, selected)
+    if (saved.date === selected) {
+      applyEntry(saved, saved.date)
+    }
     setActiveSession(null)
     setStatus('Logged to Done')
     void refreshList()
@@ -331,12 +400,7 @@ export function DiaryView(): React.JSX.Element {
   }
 
   async function ensureToday(): Promise<void> {
-    await flushIfDirty()
-    // Jump to today without creating an empty day file or junk title.
-    const today = todayISODate()
-    setSelected(today)
-    setMonthAnchor(startOfMonth(today))
-    setCalendarOpen(false)
+    await selectDay(todayISODate())
   }
 
   function addItem(kind: 'planned' | 'done'): void {
@@ -387,52 +451,53 @@ export function DiaryView(): React.JSX.Element {
   const saveHint = saving ? 'Saving…' : status
 
   function listDayTitle(item: DiaryListItem): string {
-    const stored = item.title.trim()
-    if (!stored || stored === item.date) return formatDayLabel(item.date)
-    return stored
+    if (isJunkDayTitle(item.title, item.date)) return formatDayLabel(item.date)
+    return item.title.trim()
   }
 
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
       <div
         className={cn(
-          'relative z-20 flex shrink-0 flex-col border-border bg-secondary/40',
-          'border-b md:w-64 md:border-b-0 md:border-r'
+          'relative flex shrink-0 flex-col border-border bg-secondary/40',
+          'border-b md:h-full md:w-64 md:border-b-0 md:border-r'
         )}
       >
-        <div className="relative border-b border-border px-2 py-2 md:px-2.5 md:py-2.5">
-          <div className="flex h-10 items-center gap-0.5">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-8 cursor-pointer px-2 text-xs"
-              onClick={() => void jumpByDays(-1)}
-            >
-              Prev
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-8 cursor-pointer px-2 text-xs"
-              onClick={() => void ensureToday()}
-            >
-              Today
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-8 cursor-pointer px-2 text-xs"
-              onClick={() => void jumpByDays(1)}
-            >
-              Next
-            </Button>
-            <div className="ml-auto flex items-center gap-0.5">
+        <div className="relative z-30 border-b border-border px-2 py-2 md:px-2.5 md:py-2.5">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex h-8 items-center gap-0.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-8 flex-1 cursor-pointer px-2 text-xs"
+                onClick={() => void jumpByDays(-1)}
+              >
+                Prev
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-8 flex-1 cursor-pointer px-2 text-xs"
+                onClick={() => void ensureToday()}
+              >
+                Today
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-8 flex-1 cursor-pointer px-2 text-xs"
+                onClick={() => void jumpByDays(1)}
+              >
+                Next
+              </Button>
+            </div>
+            <div className="flex h-8 items-center gap-0.5">
               <button
                 type="button"
-                className="inline-flex max-w-[7.5rem] cursor-pointer items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium hover:bg-muted md:max-w-[8.5rem]"
+                className="inline-flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium hover:bg-muted"
                 onClick={toggleCalendar}
                 aria-expanded={calendarOpen}
                 aria-label="Jump to date"
@@ -449,7 +514,7 @@ export function DiaryView(): React.JSX.Element {
                 type="button"
                 size="sm"
                 variant="ghost"
-                className={cn('h-8 w-8 cursor-pointer p-0', calendarOpen && 'bg-muted')}
+                className={cn('h-8 w-8 shrink-0 cursor-pointer p-0', calendarOpen && 'bg-muted')}
                 aria-label="Open calendar"
                 aria-pressed={calendarOpen}
                 onClick={toggleCalendar}
@@ -463,31 +528,30 @@ export function DiaryView(): React.JSX.Element {
             <>
               <button
                 type="button"
-                className="fixed inset-0 z-20 cursor-default"
+                className="fixed inset-0 z-40 cursor-default bg-transparent"
                 aria-label="Dismiss calendar"
                 onClick={() => setCalendarOpen(false)}
               />
-              <div className="absolute left-2 right-2 top-full z-30 mt-1.5 md:left-2.5 md:right-2.5">
+              <div className="absolute left-2 right-2 top-full z-50 mt-1.5 md:left-2.5 md:right-2.5">
                 <DayPickerPanel
                   selected={selected}
                   monthAnchor={monthAnchor}
                   entryDates={entryDates}
                   onSelect={(next) => void selectDay(next)}
                   onMonthChange={setMonthAnchor}
-                  onClose={() => setCalendarOpen(false)}
                 />
               </div>
             </>
           ) : null}
         </div>
 
-        <ul className="flex gap-1 overflow-x-auto p-2 md:flex-1 md:flex-col md:overflow-auto">
-          {items.length === 0 ? (
+        <ul className="flex gap-1 overflow-x-auto p-2 md:min-h-0 md:flex-1 md:flex-col md:overflow-auto">
+          {listItems.length === 0 ? (
             <li className="px-2 py-3 text-sm leading-relaxed text-muted-foreground md:py-4 md:text-xs">
               No days yet.
             </li>
           ) : (
-            items.map((item) => {
+            listItems.map((item) => {
               const itemIsToday = item.date === todayISODate()
               return (
                 <li key={item.date} className="shrink-0 md:w-full">

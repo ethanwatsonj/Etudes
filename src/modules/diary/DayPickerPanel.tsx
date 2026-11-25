@@ -15,15 +15,13 @@ export function DayPickerPanel({
   monthAnchor,
   entryDates,
   onSelect,
-  onMonthChange,
-  onClose
+  onMonthChange
 }: {
   selected: string
   monthAnchor: string
   entryDates: Set<string>
   onSelect: (date: string) => void
   onMonthChange: (anchor: string) => void
-  onClose: () => void
 }): React.JSX.Element {
   const cells = monthGrid(monthAnchor)
   const today = todayISODate()
@@ -71,10 +69,7 @@ export function DayPickerPanel({
             <button
               key={date}
               type="button"
-              onClick={() => {
-                onSelect(date)
-                onClose()
-              }}
+              onClick={() => onSelect(date)}
               className={cn(
                 'flex h-10 cursor-pointer flex-col items-center justify-center rounded-lg text-sm tabular-nums transition-colors',
                 selectedDay

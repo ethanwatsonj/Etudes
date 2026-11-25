@@ -94,7 +94,7 @@ export function Shell({ module, onNavigate, children }: ShellProps): React.JSX.E
             <SpaceSwitcher module={module} onNavigate={go} />
           </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+        <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
       </main>
     </div>
   )
