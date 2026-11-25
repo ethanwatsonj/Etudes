@@ -1,5 +1,6 @@
+import { useEffect, useId, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { Flame, Images, Languages, Settings, Trophy } from 'lucide-react'
+import { Ellipsis, Flame, Images, Languages, Settings, Trophy } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { isElectron } from '@/lib/platform'
@@ -12,19 +13,53 @@ interface ShellProps {
   children: React.ReactNode
 }
 
-const PRIMARY_NAV: { id: Exclude<ShellModule, 'settings'>; label: string; Icon: LucideIcon }[] = [
+type SpaceItem = { id: ShellModule; label: string; Icon: LucideIcon }
+
+/** Full desktop rail order (Interfere-style). */
+const DESKTOP_PRIMARY: SpaceItem[] = [
   { id: 'diary', label: 'Accomplishments', Icon: Trophy },
   { id: 'calories', label: 'Calories', Icon: Flame },
   { id: 'tagalog', label: 'Tagalog', Icon: Languages },
   { id: 'media', label: 'Media', Icon: Images }
 ]
 
-const SETTINGS_NAV = { id: 'settings' as const, label: 'Settings', Icon: Settings }
+const SETTINGS_NAV: SpaceItem = { id: 'settings', label: 'Settings', Icon: Settings }
+
+/** Phone: keep ≤4 tabs — primary spaces + More overflow. */
+const MOBILE_PRIMARY: SpaceItem[] = [
+  { id: 'diary', label: 'Accomplishments', Icon: Trophy },
+  { id: 'calories', label: 'Calories', Icon: Flame }
+]
+
+/** Overflow destinations opened from More (sheet). */
+const MOBILE_MORE: SpaceItem[] = [
+  { id: 'tagalog', label: 'Tagalog', Icon: Languages },
+  { id: 'media', label: 'Media', Icon: Images },
+  SETTINGS_NAV
+]
 
 /** Narrow Interfere-style spaces rail (~52px) on desktop. */
 const RAIL_WIDTH_DESKTOP = 52
 
 export function Shell({ module, onNavigate, children }: ShellProps): React.JSX.Element {
+  const [moreOpen, setMoreOpen] = useState(false)
+  const sheetTitleId = useId()
+  const moreActive = MOBILE_MORE.some((item) => item.id === module)
+
+  useEffect(() => {
+    if (!moreOpen) return
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setMoreOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [moreOpen])
+
+  function go(next: ShellModule): void {
+    setMoreOpen(false)
+    onNavigate(next)
+  }
+
   return (
     <div className="flex h-full flex-col bg-background text-foreground md:flex-row">
       <aside
@@ -42,36 +77,74 @@ export function Shell({ module, onNavigate, children }: ShellProps): React.JSX.E
           Normal macOS titlebar owns window chrome (real traffic lights).
           No hiddenInset padding, no app-region drag, no custom light UI.
         */}
+
+        {/* Desktop: full vertical icon rail (unchanged). */}
         <nav
           className={cn(
-            'flex w-full items-stretch',
-            // Mobile: evenly spaced horizontal tabs
-            'justify-around gap-0.5 px-1 pt-1',
-            // Desktop: vertical icon column
-            'md:w-[var(--rail-w)] md:flex-1 md:flex-col md:items-center md:justify-start md:gap-1 md:px-1.5 md:py-2'
+            'hidden w-[var(--rail-w)] flex-1 flex-col items-center justify-start gap-1 px-1.5 py-2 md:flex'
           )}
         >
-          {PRIMARY_NAV.map((item) => (
+          {DESKTOP_PRIMARY.map((item) => (
             <SpaceButton
               key={item.id}
               label={item.label}
               Icon={item.Icon}
               active={module === item.id}
-              onClick={() => onNavigate(item.id)}
+              onClick={() => go(item.id)}
+              layout="rail"
             />
           ))}
-          <div className="hidden flex-1 md:block" aria-hidden />
+          <div className="flex-1" aria-hidden />
           <SpaceButton
             label={SETTINGS_NAV.label}
             Icon={SETTINGS_NAV.Icon}
             active={module === SETTINGS_NAV.id}
-            onClick={() => onNavigate(SETTINGS_NAV.id)}
+            onClick={() => go(SETTINGS_NAV.id)}
+            layout="rail"
+          />
+        </nav>
+
+        {/* Mobile: ≤4 tabs — Accomplishments, Calories, More. */}
+        <nav
+          className={cn(
+            'flex w-full items-stretch justify-around gap-0.5 px-1 pt-1 md:hidden'
+          )}
+        >
+          {MOBILE_PRIMARY.map((item) => (
+            <SpaceButton
+              key={item.id}
+              label={item.label}
+              Icon={item.Icon}
+              active={module === item.id}
+              onClick={() => go(item.id)}
+              layout="tab"
+            />
+          ))}
+          <SpaceButton
+            label="More"
+            Icon={Ellipsis}
+            active={moreActive || moreOpen}
+            onClick={() => setMoreOpen(true)}
+            layout="tab"
+            ariaExpanded={moreOpen}
+            ariaHasPopup="dialog"
           />
         </nav>
       </aside>
+
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-auto">{children}</div>
       </main>
+
+      {moreOpen ? (
+        <MoreSheet
+          titleId={sheetTitleId}
+          activeModule={module}
+          items={MOBILE_MORE}
+          onClose={() => setMoreOpen(false)}
+          onSelect={go}
+        />
+      ) : null}
     </div>
   )
 }
@@ -81,45 +154,151 @@ interface SpaceButtonProps {
   Icon: LucideIcon
   active: boolean
   onClick: () => void
+  layout: 'tab' | 'rail'
+  ariaExpanded?: boolean
+  ariaHasPopup?: 'dialog'
 }
 
-function SpaceButton({ label, Icon, active, onClick }: SpaceButtonProps): React.JSX.Element {
+function SpaceButton({
+  label,
+  Icon,
+  active,
+  onClick,
+  layout,
+  ariaExpanded,
+  ariaHasPopup
+}: SpaceButtonProps): React.JSX.Element {
+  const tab = layout === 'tab'
   return (
-    <div className="group relative flex min-w-0 flex-1 justify-center md:w-full md:flex-none">
+    <div
+      className={cn(
+        'group relative flex justify-center',
+        tab ? 'min-w-0 flex-1' : 'w-full flex-none'
+      )}
+    >
       <button
         type="button"
         aria-label={label}
-        aria-current={active ? 'page' : undefined}
+        aria-current={active && ariaExpanded === undefined ? 'page' : undefined}
+        aria-expanded={ariaExpanded}
+        aria-haspopup={ariaHasPopup}
         title={label}
         className={cn(
           'flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-colors',
-          // ≥44px touch target on phone; compact on desktop rail
-          'min-h-11 w-full max-w-16 py-1.5 md:size-9 md:max-w-none md:py-0',
+          tab
+            ? 'min-h-11 w-full max-w-20 py-1.5'
+            : 'size-9 max-w-none py-0',
           active
             ? 'bg-muted text-foreground'
             : 'bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'
         )}
         onClick={onClick}
       >
-        <Icon className="size-5 md:size-[18px]" strokeWidth={1.75} aria-hidden />
-        <span className="max-w-full truncate px-0.5 text-[10px] font-medium leading-none md:hidden">
-          {label === 'Accomplishments' ? 'Days' : label}
-        </span>
+        <Icon className={cn(tab ? 'size-5' : 'size-[18px]')} strokeWidth={1.75} aria-hidden />
+        {tab ? (
+          <span className="max-w-full truncate px-0.5 text-[10px] font-medium leading-none">
+            {label === 'Accomplishments' ? 'Days' : label}
+          </span>
+        ) : null}
       </button>
-      <span
-        role="tooltip"
+      {!tab ? (
+        <span
+          role="tooltip"
+          className={cn(
+            'pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2',
+            'whitespace-nowrap rounded-md border border-border bg-card px-2 py-1',
+            'text-[11px] font-medium text-foreground shadow-sm',
+            'opacity-0 transition-opacity duration-100',
+            'group-hover:opacity-100'
+          )}
+        >
+          {label}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+interface MoreSheetProps {
+  titleId: string
+  activeModule: ShellModule
+  items: SpaceItem[]
+  onClose: () => void
+  onSelect: (module: ShellModule) => void
+}
+
+/** Light bottom sheet — Slack/Deel-style overflow list (mobile only). */
+function MoreSheet({
+  titleId,
+  activeModule,
+  items,
+  onClose,
+  onSelect
+}: MoreSheetProps): React.JSX.Element {
+  return (
+    <div className="fixed inset-0 z-50 md:hidden" role="presentation">
+      <button
+        type="button"
+        aria-label="Dismiss"
+        className="absolute inset-0 cursor-pointer bg-foreground/25"
+        onClick={onClose}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         className={cn(
-          'pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2',
-          'whitespace-nowrap rounded-md border border-border bg-card px-2 py-1',
-          'text-[11px] font-medium text-foreground shadow-sm',
-          'opacity-0 transition-opacity duration-100',
-          'group-hover:opacity-100',
-          // Tooltips only make sense beside the desktop rail
-          'hidden md:block'
+          'absolute inset-x-0 bottom-0 flex max-h-[78%] flex-col',
+          'rounded-t-xl border border-border bg-card shadow-lg',
+          'pb-[env(safe-area-inset-bottom)]'
         )}
       >
-        {label}
-      </span>
+        <div className="flex flex-col items-center pt-2.5">
+          <div className="h-1 w-9 rounded-full bg-border" aria-hidden />
+          <div className="flex w-full items-center justify-between px-4 pb-2 pt-3">
+            <h2 id={titleId} className="text-sm font-semibold tracking-tight text-foreground">
+              More spaces
+            </h2>
+            <button
+              type="button"
+              className="cursor-pointer rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={onClose}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+        <ul className="min-h-0 flex-1 overflow-auto px-2 pb-3">
+          {items.map((item) => {
+            const active = activeModule === item.id
+            return (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors',
+                    active
+                      ? 'bg-muted text-foreground'
+                      : 'text-foreground hover:bg-muted/50'
+                  )}
+                  onClick={() => onSelect(item.id)}
+                >
+                  <span
+                    className={cn(
+                      'flex size-9 shrink-0 items-center justify-center rounded-md',
+                      active ? 'bg-background text-foreground' : 'bg-secondary text-muted-foreground'
+                    )}
+                  >
+                                    <item.Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{item.label}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
     </div>
   )
 }
