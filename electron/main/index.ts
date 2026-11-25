@@ -19,9 +19,12 @@ function createWindow(): void {
     height: 720,
     minWidth: 800,
     minHeight: 560,
-    // Default macOS title bar + traffic lights (no hiddenInset / custom lights).
-    // Blank title — no branded “Etudes” chrome; drag via unused rail regions.
+    // Cursor-style: hide the native titlebar strip under traffic lights so
+    // content is flush to the window top. Real macOS lights stay; drag via
+    // unused rail chrome (app-drag), not an empty full-width bar.
     title: '',
+    titleBarStyle: 'hiddenInset',
+    trafficLightPosition: { x: 16, y: 18 },
     backgroundColor: '#f7f7f5',
     show: false,
     webPreferences: {
