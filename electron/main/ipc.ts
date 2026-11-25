@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import { IPC } from '../../src/lib/ipc'
 import type { CalorieQuickAdd } from '../../src/types/calories'
+import type { TagalogProfile, TagalogProgressEvent, TagalogResourceInput } from '../../src/types/tagalog'
 import {
   ensureSchema,
   getSuggestedDataRoot,
@@ -13,6 +14,16 @@ import {
 } from './fs/data-root'
 import { getDiaryEntry, listDiaryEntries, upsertDiaryEntry } from './fs/diary-io'
 import { addCalorieEntry, deleteCalorieEntry, getCalorieDay } from './fs/calories-io'
+import {
+  appendTagalogProgress,
+  getTagalogProfile,
+  listTagalogCards,
+  listTagalogProgress,
+  listTagalogReading,
+  listTagalogResources,
+  saveTagalogProfile,
+  upsertTagalogResource
+} from './fs/tagalog-io'
 import { startWatching, stopWatching } from './fs/watcher'
 
 export function registerIpc(): void {
@@ -64,4 +75,19 @@ export function registerIpc(): void {
     addCalorieEntry(date, entry)
   )
   ipcMain.handle(IPC.caloriesDelete, (_e, date: string, id: string) => deleteCalorieEntry(date, id))
+
+  ipcMain.handle(IPC.tagalogGetProfile, () => getTagalogProfile())
+  ipcMain.handle(IPC.tagalogSaveProfile, (_e, input: Partial<TagalogProfile>) =>
+    saveTagalogProfile(input)
+  )
+  ipcMain.handle(IPC.tagalogListResources, () => listTagalogResources())
+  ipcMain.handle(IPC.tagalogUpsertResource, (_e, input: TagalogResourceInput) =>
+    upsertTagalogResource(input)
+  )
+  ipcMain.handle(IPC.tagalogListCards, () => listTagalogCards())
+  ipcMain.handle(IPC.tagalogListReading, () => listTagalogReading())
+  ipcMain.handle(IPC.tagalogListProgress, (_e, limit?: number) => listTagalogProgress(limit))
+  ipcMain.handle(IPC.tagalogAppendProgress, (_e, event: TagalogProgressEvent) =>
+    appendTagalogProgress(event)
+  )
 }
