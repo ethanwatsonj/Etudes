@@ -38,9 +38,11 @@
   --text-label: var(--grabbit-type-label);
   --text-body: var(--grabbit-type-body);
   --text-body-md: var(--grabbit-type-body-md);
+  --text-body-md--line-height: var(--grabbit-leading-body-md);
   --text-title: var(--grabbit-type-title);
   --text-button: var(--grabbit-type-button);
   --font-weight-body-md: var(--grabbit-weight-body-md);
+  --leading-body-md: var(--grabbit-leading-body-md);
 }
 
 * {

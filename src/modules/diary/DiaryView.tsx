@@ -458,10 +458,14 @@ export function DiaryView(): React.JSX.Element {
         )}
       >
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-3.5 py-4">
-          <div className="flex items-baseline justify-between gap-2 px-0.5">
-            <h2 className="text-body-md font-body-md tracking-tight">Accomplishments</h2>
+          <div className="flex items-start justify-between gap-3 px-0.5">
+            <h2 className="min-w-0 flex-1 text-body-md font-body-md leading-body-md">
+              Accomplishments
+            </h2>
             {saveHint ? (
-              <span className="text-[11px] text-muted-foreground">{saveHint}</span>
+              <span className="shrink-0 pt-0.5 text-caption text-muted-foreground">
+                {saveHint}
+              </span>
             ) : null}
           </div>
 

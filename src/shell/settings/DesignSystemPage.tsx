@@ -15,14 +15,24 @@ const STATUS = [
   { name: 'flamingo', varName: '--grabbit-flamingo' }
 ] as const
 
-const TYPE_SAMPLES = [
+const TYPE_SAMPLES: {
+  name: string
+  size: string
+  weight: number
+  lineHeight?: string | number
+}[] = [
   { name: 'Caption', size: 'var(--grabbit-type-caption)', weight: 500 },
   { name: 'Label', size: 'var(--grabbit-type-label)', weight: 500 },
   { name: 'Button', size: 'var(--grabbit-type-button)', weight: 600 },
   { name: 'Body', size: 'var(--grabbit-type-body)', weight: 500 },
-  { name: 'Body md', size: 'var(--grabbit-type-body-md)', weight: 400 },
+  {
+    name: 'Body md',
+    size: 'var(--grabbit-type-body-md)',
+    weight: 400,
+    lineHeight: 'var(--grabbit-leading-body-md)'
+  },
   { name: 'Title', size: 'var(--grabbit-type-title)', weight: 600 }
-] as const
+]
 
 const SPACES = [
   { name: 'xs', varName: '--grabbit-space-xs' },
@@ -90,7 +100,7 @@ export function DesignSystemPage(): React.JSX.Element {
                   fontFamily: 'var(--grabbit-font-sans)',
                   fontSize: sample.size,
                   fontWeight: sample.weight,
-                  lineHeight: 1.35
+                  lineHeight: sample.lineHeight ?? 1.35
                 }}
               >
                 Designing calm tools for everyday work
@@ -197,7 +207,7 @@ export function DesignSystemPage(): React.JSX.Element {
           >
             {`--grabbit-font-sans: 'Geist', sans-serif;
 --grabbit-font-mono: 'Geist Mono', monospace;
---grabbit-type-body-md / text-body-md + font-body-md /* weight 400 */
+--grabbit-type-body-md / leading-body-md /* 16px / 400 / 1.5 */
 --etudes-accent: var(--grabbit-blue-2); /* #8ECCFA */
 --etudes-font-display: var(--grabbit-font-sans);`}
           </pre>
