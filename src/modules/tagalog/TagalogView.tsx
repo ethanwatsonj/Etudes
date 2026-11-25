@@ -1,27 +1,25 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Volume2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { isTutorAvailable } from '@/modules/tagalog/tutor-port'
+import { TAGALOG_LESSONS, type Lesson } from '@/modules/tagalog/lessons'
+import { SpeakDrill } from '@/modules/tagalog/SpeakDrill'
+import { isSpeechAvailable } from '@/modules/tagalog/tts'
 import type {
-  TagalogPracticeTab,
   TagalogProfile,
   TagalogProgressEvent,
-  TagalogReading,
-  TagalogResource,
-  TagalogVocabCard
+  TagalogResource
 } from '@/types/tagalog'
 
-type TagalogPane = 'home' | 'practice' | 'resources'
+type TagalogPane = 'practice' | 'home' | 'resources'
 
 export function TagalogView(): React.JSX.Element {
-  const [pane, setPane] = useState<TagalogPane>('home')
-  const [practiceTab, setPracticeTab] = useState<TagalogPracticeTab>('reading')
+  const [pane, setPane] = useState<TagalogPane>('practice')
+  const [activeLesson, setActiveLesson] = useState<Lesson | null>(null)
   const [profile, setProfile] = useState<TagalogProfile | null>(null)
   const [resources, setResources] = useState<TagalogResource[]>([])
-  const [cards, setCards] = useState<TagalogVocabCard[]>([])
-  const [reading, setReading] = useState<TagalogReading[]>([])
   const [progress, setProgress] = useState<TagalogProgressEvent[]>([])
   const [loading, setLoading] = useState(true)
   const [status, setStatus] = useState<string | null>(null)
@@ -31,20 +29,19 @@ export function TagalogView(): React.JSX.Element {
   const [notes, setNotes] = useState('')
   const [savingResource, setSavingResource] = useState(false)
 
+  const speechOk = isSpeechAvailable()
+  const voiceEvents = progress.filter((e) => e.kind === 'voice')
+
   const refresh = useCallback(async () => {
     setLoading(true)
     try {
-      const [nextProfile, nextResources, nextCards, nextReading, nextProgress] = await Promise.all([
+      const [nextProfile, nextResources, nextProgress] = await Promise.all([
         window.etudes.tagalogGetProfile(),
         window.etudes.tagalogListResources(),
-        window.etudes.tagalogListCards(),
-        window.etudes.tagalogListReading(),
-        window.etudes.tagalogListProgress(20)
+        window.etudes.tagalogListProgress(40)
       ])
       setProfile(nextProfile)
       setResources(nextResources)
-      setCards(nextCards)
-      setReading(nextReading)
       setProgress(nextProgress)
     } finally {
       setLoading(false)
@@ -80,14 +77,13 @@ export function TagalogView(): React.JSX.Element {
     }
   }
 
-  async function logPractice(kind: TagalogProgressEvent['kind'], ref: string): Promise<void> {
+  async function logVoice(ref: string, result: string): Promise<void> {
     await window.etudes.tagalogAppendProgress({
       at: new Date().toISOString(),
-      kind,
+      kind: 'voice',
       ref,
-      result: 'stub'
+      result
     })
-    setStatus(`Logged ${kind}`)
     await refresh()
   }
 
@@ -104,15 +100,9 @@ export function TagalogView(): React.JSX.Element {
   }
 
   const panes: { id: TagalogPane; label: string }[] = [
-    { id: 'home', label: 'Where I am' },
     { id: 'practice', label: 'Practice' },
+    { id: 'home', label: 'Progress' },
     { id: 'resources', label: 'Resources' }
-  ]
-
-  const practiceTabs: { id: TagalogPracticeTab; label: string }[] = [
-    { id: 'reading', label: 'Reading' },
-    { id: 'flashcards', label: 'Cards' },
-    { id: 'conversation', label: 'Conversation' }
   ]
 
   return (
@@ -120,89 +110,119 @@ export function TagalogView(): React.JSX.Element {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Tagalog</h2>
-          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            File-backed learning stubs — profile, resources, practice loops.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">Listen · say aloud · check</p>
         </div>
         {status ? <span className="text-xs text-muted-foreground">{status}</span> : null}
       </div>
 
-      <div className="flex flex-wrap gap-1 border-b border-border pb-2">
-        {panes.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={cn(
-              'min-h-10 cursor-pointer rounded-md px-3 py-2 text-sm transition-colors md:min-h-0 md:py-1.5',
-              pane === item.id
-                ? 'bg-card text-foreground'
-                : 'text-muted-foreground hover:bg-card/70 hover:text-foreground'
-            )}
-            onClick={() => setPane(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      {loading && !profile ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+      {!activeLesson ? (
+        <div className="flex flex-wrap gap-1 border-b border-border pb-2">
+          {panes.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={cn(
+                'min-h-10 cursor-pointer rounded-md px-3 py-2 text-sm transition-colors md:min-h-0 md:py-1.5',
+                pane === item.id
+                  ? 'bg-card text-foreground'
+                  : 'text-muted-foreground hover:bg-card/70 hover:text-foreground'
+              )}
+              onClick={() => setPane(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
       ) : null}
 
-      {pane === 'home' && profile ? (
-        <div className="flex flex-col gap-5">
-          <section className="space-y-2">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Level</p>
-            <p className="text-lg font-medium">
-              {profile.level.selfLabel}
-              {profile.level.cefr ? (
-                <span className="ml-2 font-mono text-sm text-muted-foreground">
-                  {profile.level.cefr}
-                </span>
-              ) : null}
-            </p>
-          </section>
+      {loading && !profile ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
 
-          <section className="space-y-2">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Goals</p>
-            <ul className="list-inside list-disc space-y-1 text-sm">
-              {profile.goals.map((goal) => (
-                <li key={goal}>{goal}</li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="space-y-2">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Today</p>
-            <p className="text-sm text-muted-foreground">
-              Target {profile.prefs.dailyMinutesTarget} minutes · Focus:{' '}
-              {profile.focus.join(', ') || '—'}
-            </p>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <Button size="sm" onClick={() => setPane('practice')}>
-                Practice today
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => void toggleVoicePref()}>
-                Voice when available: {profile.prefs.voiceWhenAvailable ? 'on' : 'off'}
-              </Button>
-            </div>
-            {!isTutorAvailable() ? (
-              <p className="text-xs text-muted-foreground">
-                Tutor hooks are stubbed — add an AI key in Settings; provider adapter comes next.
-                Practice still works offline.
+      {pane === 'practice' ? (
+        activeLesson ? (
+          <SpeakDrill
+            lesson={activeLesson}
+            onExit={() => setActiveLesson(null)}
+            onProgress={(item, result) => {
+              void logVoice(`${activeLesson.id}/${item.id}`, result)
+            }}
+          />
+        ) : (
+          <div className="flex flex-col gap-4">
+            {!speechOk ? (
+              <p className="rounded-lg bg-muted/40 px-3 py-2 text-[13px] text-muted-foreground">
+                System speech isn’t available — you can still self-check after peeking.
               </p>
             ) : null}
+
+            <ul className="space-y-2">
+              {TAGALOG_LESSONS.map((lesson) => (
+                <li key={lesson.id}>
+                  <button
+                    type="button"
+                    className={cn(
+                      'flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border',
+                      'bg-card px-4 py-3.5 text-left transition-colors hover:bg-muted/40'
+                    )}
+                    onClick={() => {
+                      setStatus(null)
+                      setActiveLesson(lesson)
+                    }}
+                  >
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#8ECCFA]/22">
+                      <Volume2 className="size-5 text-foreground" strokeWidth={1.75} aria-hidden />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-medium">{lesson.title}</span>
+                      <span className="mt-0.5 block text-[13px] text-muted-foreground">
+                        {lesson.blurb}
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+                      {lesson.items.length}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      ) : null}
+
+      {pane === 'home' && profile && !activeLesson ? (
+        <div className="flex flex-col gap-5">
+          <section className="space-y-2">
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Focus</p>
+            <p className="text-sm text-muted-foreground">
+              {profile.focus.join(' · ') || 'Listening & speaking'} · {profile.prefs.dailyMinutesTarget}{' '}
+              min/day
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Button size="sm" className="cursor-pointer" onClick={() => setPane('practice')}>
+                Practice
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="cursor-pointer"
+                onClick={() => void toggleVoicePref()}
+              >
+                Prefer voice: {profile.prefs.voiceWhenAvailable ? 'on' : 'off'}
+              </Button>
+            </div>
           </section>
 
           <section className="space-y-2">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Recent progress</p>
-            {progress.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No practice events yet.</p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Said aloud</p>
+            {voiceEvents.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No listen/speak reps yet.</p>
             ) : (
               <ul className="space-y-1 text-sm">
-                {progress.slice(0, 5).map((event, index) => (
-                  <li key={`${event.at}-${index}`} className="font-mono text-xs text-muted-foreground">
-                    {event.at.slice(0, 19)} · {event.kind}
+                {voiceEvents.slice(0, 8).map((event, index) => (
+                  <li
+                    key={`${event.at}-${index}`}
+                    className="font-mono text-xs text-muted-foreground"
+                  >
+                    {event.at.slice(0, 19)} · {event.result ?? '—'}
                     {event.ref ? ` · ${event.ref}` : ''}
                   </li>
                 ))}
@@ -212,107 +232,12 @@ export function TagalogView(): React.JSX.Element {
         </div>
       ) : null}
 
-      {pane === 'practice' ? (
-        <div className="flex flex-col gap-5">
-          <div className="flex flex-wrap gap-1">
-            {practiceTabs.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={cn(
-                  'min-h-10 cursor-pointer rounded-md px-3 py-2 text-sm transition-colors md:min-h-0 md:py-1.5',
-                  practiceTab === item.id
-                    ? 'bg-card text-foreground'
-                    : 'text-muted-foreground hover:bg-card/70 hover:text-foreground'
-                )}
-                onClick={() => setPracticeTab(item.id)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          {practiceTab === 'reading' ? (
-            <section className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                Passages from <span className="font-mono text-xs">tagalog/reading/*.md</span>. Drop
-                files in the data root to see them here.
-              </p>
-              {reading.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No reading files yet.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {reading.map((item) => (
-                    <li
-                      key={item.frontmatter.id}
-                      className="flex items-center justify-between gap-3 rounded-md border border-border bg-card px-3 py-2"
-                    >
-                      <div>
-                        <p className="text-sm font-medium">{item.frontmatter.title}</p>
-                        <p className="font-mono text-[11px] text-muted-foreground">
-                          {item.filename}
-                        </p>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => void logPractice('read', item.frontmatter.id)}
-                      >
-                        Mark read
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          ) : null}
-
-          {practiceTab === 'flashcards' ? (
-            <section className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                Cards from <span className="font-mono text-xs">tagalog/vocab/cards.jsonl</span>.
-                Review UI is a stub — due count only for now.
-              </p>
-              <p className="text-2xl font-semibold tabular-nums">{cards.length}</p>
-              <p className="text-sm text-muted-foreground">cards on file</p>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={cards.length === 0}
-                onClick={() => void logPractice('flashcard', cards[0]?.id ?? 'deck')}
-              >
-                Log stub review
-              </Button>
-            </section>
-          ) : null}
-
-          {practiceTab === 'conversation' ? (
-            <section className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                Text conversation for now. Sessions will write to{' '}
-                <span className="font-mono text-xs">tagalog/sessions/YYYY/MM/</span> when the loop
-                lands. Voice uses the same shape once STT is ready.
-              </p>
-              <Button
-                size="sm"
-                onClick={() => void logPractice('conversation', 'stub-session')}
-              >
-                Log stub session
-              </Button>
-            </section>
-          ) : null}
-        </div>
-      ) : null}
-
-      {pane === 'resources' ? (
+      {pane === 'resources' && !activeLesson ? (
         <div className="flex flex-col gap-6">
           <section className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              Curated free links as Markdown under{' '}
-              <span className="font-mono text-xs">tagalog/resources/</span>.
-            </p>
+            <p className="text-sm text-muted-foreground">Optional links — practice doesn’t need them.</p>
             {resources.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No resources yet — add one below.</p>
+              <p className="text-sm text-muted-foreground">None yet.</p>
             ) : (
               <ul className="space-y-2">
                 {resources.map((item) => (
@@ -327,19 +252,13 @@ export function TagalogView(): React.JSX.Element {
                           {item.frontmatter.url || '—'}
                         </p>
                       </div>
-                      <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                        {item.frontmatter.kind}
-                        {item.frontmatter.level ? ` · ${item.frontmatter.level}` : ''}
-                      </span>
                     </div>
-                    {item.body.trim() ? (
-                      <p className="mt-2 text-sm text-muted-foreground">{item.body.trim()}</p>
-                    ) : null}
                     {item.frontmatter.url ? (
                       <div className="mt-2">
                         <Button
                           size="sm"
                           variant="outline"
+                          className="cursor-pointer"
                           onClick={() => window.open(item.frontmatter.url, '_blank', 'noopener')}
                         >
                           Open URL
@@ -374,6 +293,7 @@ export function TagalogView(): React.JSX.Element {
               <div>
                 <Button
                   size="sm"
+                  className="cursor-pointer"
                   disabled={savingResource || !title.trim() || !url.trim()}
                   onClick={() => void addResource()}
                 >

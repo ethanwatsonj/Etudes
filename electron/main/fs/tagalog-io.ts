@@ -30,8 +30,8 @@ function defaultProfile(): TagalogProfile {
       cefr: 'A1',
       selfLabel: 'beginner'
     },
-    goals: ['Hold a short grocery conversation', 'Read kids’ stories with light gloss'],
-    focus: ['everyday phrases', 'listening comprehension'],
+    goals: ['Say grocery phrases out loud', 'Hear and repeat everyday asks'],
+    focus: ['listening', 'speaking'],
     prefs: {
       dailyMinutesTarget: 15,
       romanization: true,

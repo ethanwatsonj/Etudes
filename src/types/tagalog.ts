@@ -14,7 +14,8 @@ export type TagalogResourceKind =
 
 export type TagalogResourceLicense = 'cc-by' | 'public-domain' | 'unknown' | 'other'
 
-export type TagalogPracticeTab = 'reading' | 'flashcards' | 'conversation'
+/** Practice is listen/speak lessons; legacy tabs retired. */
+export type TagalogPracticeTab = 'lessons'
 
 export interface TagalogProfile {
   schemaVersion: 1
