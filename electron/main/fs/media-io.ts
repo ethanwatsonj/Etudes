@@ -329,7 +329,8 @@ function collectFlatMedia(
 export function browseMedia(input: MediaBrowseInput = {}): MediaBrowseResult {
   const filter = input.filter ?? 'all'
   const query = (input.query ?? '').trim()
-  const relativePath = filter === 'all' ? normalizeRel(input.path) : ''
+  // Typed filters still honor path — scope to the selected folder, not whole Drive.
+  const relativePath = normalizeRel(input.path)
   const root = getICloudRoot()
   const absDir = relativePath ? join(root, ...relativePath.split('/')) : root
 
@@ -353,11 +354,11 @@ export function browseMedia(input: MediaBrowseInput = {}): MediaBrowseResult {
 
   const entries: MediaEntry[] = []
 
-  // Typed filters: flat recursive asset list (no folder drill-in).
+  // Typed filters: flat recursive asset list under the scoped folder (no folder rows).
   if (filter !== 'all') {
-    collectFlatMedia(root, root, filter, query, entries)
+    collectFlatMedia(root, absDir, filter, query, entries)
     entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
-    return { root, relativePath: '', breadcrumbs: [{ name: 'iCloud Drive', path: '' }], entries }
+    return { root, relativePath, breadcrumbs, entries }
   }
 
   let dirents

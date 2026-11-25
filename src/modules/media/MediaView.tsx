@@ -514,6 +514,9 @@ export function MediaView(): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [sort, setSort] = useState<MediaSort>('size-desc')
+  /** Current folder scope — type filters list under this path, not whole Drive. */
+  const [folderPath, setFolderPath] = useState('')
+  const folderPathRef = useRef('')
   const [columns, setColumns] = useState<MillerColumn[]>([{ path: '', entries: [], selected: null }])
   const [flatEntries, setFlatEntries] = useState<MediaEntry[]>([])
   const [flatSelected, setFlatSelected] = useState<string | null>(null)
@@ -525,6 +528,12 @@ export function MediaView(): React.JSX.Element {
 
   const flatMode = filter !== 'all'
   const filterLabel = FILTERS.find((f) => f.id === filter)?.label ?? 'Media'
+  const scopeLabel = folderPath ? folderPath.split('/').pop() || folderPath : 'iCloud Drive'
+
+  const setScope = useCallback((path: string) => {
+    folderPathRef.current = path
+    setFolderPath(path)
+  }, [])
 
   const sortedFlatEntries = useMemo(
     () => sortMediaEntries(flatEntries, sort),
@@ -541,23 +550,26 @@ export function MediaView(): React.JSX.Element {
     return () => window.clearTimeout(t)
   }, [query])
 
-  const refreshRoot = useCallback(async () => {
+  const refreshScoped = useCallback(async () => {
     setLoading(true)
     setError(null)
+    const path = folderPathRef.current
     try {
-      const first = await loadColumn('', filter, debouncedQuery)
+      const first = await loadColumn(path, filter, debouncedQuery)
       setRootLabel(first.root)
       if (filter === 'all') {
         setFlatEntries([])
         setFlatSelected(null)
-        setColumns([{ path: '', entries: first.entries, selected: null }])
+        // Re-enter All at the scoped folder (single column).
+        setColumns([{ path: first.path, entries: first.entries, selected: null }])
       } else {
-        setColumns([{ path: '', entries: [], selected: null }])
         setFlatEntries(first.entries)
         setFlatSelected(null)
       }
     } catch (err) {
-      setColumns([{ path: '', entries: [], selected: null }])
+      if (filter === 'all') {
+        setColumns([{ path: '', entries: [], selected: null }])
+      }
       setFlatEntries([])
       setFlatSelected(null)
       setError(err instanceof Error ? err.message : 'Could not browse')
@@ -567,8 +579,8 @@ export function MediaView(): React.JSX.Element {
   }, [filter, debouncedQuery])
 
   useEffect(() => {
-    void refreshRoot()
-  }, [refreshRoot])
+    void refreshScoped()
+  }, [refreshScoped])
 
   const selectedEntry = useMemo((): MediaEntry | null => {
     if (flatMode) {
@@ -601,6 +613,7 @@ export function MediaView(): React.JSX.Element {
     setError(null)
     try {
       const next = await loadColumn(folder.path, 'all', debouncedQuery)
+      setScope(folder.path)
       setColumns((prev) => {
         const head = prev.slice(0, columnIndex + 1).map((col, i) =>
           i === columnIndex ? { ...col, selected: folder.path } : col
@@ -661,11 +674,9 @@ export function MediaView(): React.JSX.Element {
     }
   }
 
-  const revealTarget = selectedEntry?.path || (flatMode ? '' : columns[columns.length - 1]?.path || '')
-
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
-      {/* Finder-like toolbar */}
+      {/* Finder-like toolbar — no Show in Finder upfront */}
       <header className="flex shrink-0 flex-col gap-3 border-b border-border px-4 py-3 md:flex-row md:items-center md:gap-4 md:px-5">
         <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
           <p className="shrink-0 truncate text-sm font-semibold tracking-tight" title={rootLabel}>
@@ -752,19 +763,6 @@ export function MediaView(): React.JSX.Element {
             Size
           </button>
         </div>
-
-        {electron ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 cursor-pointer gap-1.5 rounded-md px-2.5 text-[13px]"
-            onClick={() => void window.etudes.mediaReveal(revealTarget)}
-          >
-            <FolderOpen className="size-3.5" strokeWidth={1.75} aria-hidden />
-            Show in Finder
-          </Button>
-        ) : null}
       </header>
 
       {error ? (
@@ -782,8 +780,11 @@ export function MediaView(): React.JSX.Element {
               role="navigation"
               aria-label={filterLabel}
             >
-              <div className="shrink-0 truncate border-b border-border/50 px-3 py-2 text-[11px] font-medium text-muted-foreground">
-                {filterLabel}
+              <div
+                className="shrink-0 truncate border-b border-border/50 px-3 py-2 text-[11px] font-medium text-muted-foreground"
+                title={folderPath || 'iCloud Drive'}
+              >
+                {filterLabel} · {scopeLabel}
                 {!loading && sortedFlatEntries.length > 0 ? ` · ${sortedFlatEntries.length}` : ''}
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label={filterLabel}>

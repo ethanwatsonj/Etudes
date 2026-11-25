@@ -338,16 +338,20 @@ function browseMockICloud(
     }
   }
 
-  // Typed filters: flat recursive asset list (no folders).
+  // Typed filters: flat list under the scoped folder (and nested), no folders.
   if (filter !== 'all') {
     const flat = tree
       .filter((entry) => entry.kind === filter)
+      .filter((entry) => {
+        if (!relativePath) return true
+        return entry.path === relativePath || entry.path.startsWith(`${relativePath}/`)
+      })
       .filter((entry) => !query || entry.name.toLowerCase().includes(query))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
     return {
       root: rootLabel,
-      relativePath: '',
-      breadcrumbs: [{ name: 'iCloud Drive', path: '' }],
+      relativePath,
+      breadcrumbs,
       entries: flat.map((e) => ({ ...e }))
     }
   }
