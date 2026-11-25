@@ -12,9 +12,8 @@ function createWindow(): void {
     height: 720,
     minWidth: 800,
     minHeight: 560,
-    titleBarStyle: 'hiddenInset',
-    // Align with the 48px sidebar brand row; Shell pads brand past these lights.
-    trafficLightPosition: { x: 16, y: 16 },
+    // Default (normal) macOS title bar — real traffic lights, no hiddenInset /
+    // trafficLightPosition hacks. Icon rail sits under the native chrome.
     backgroundColor: '#f7f7f5',
     show: false,
     webPreferences: {

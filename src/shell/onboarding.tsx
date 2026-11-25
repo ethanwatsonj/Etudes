@@ -42,7 +42,6 @@ export function Onboarding({ onReady }: OnboardingProps): React.JSX.Element {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="app-drag h-10 shrink-0" />
       <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center gap-6 px-8 pb-16">
         <div className="space-y-2">
           <p className="text-sm text-muted-foreground">Etudes</p>

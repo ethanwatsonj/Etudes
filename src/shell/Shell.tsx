@@ -4,9 +4,6 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { isElectron } from '@/lib/platform'
 
-/** Vertical clearance so rail icons sit below macOS traffic lights (hiddenInset). */
-const TRAFFIC_LIGHT_PAD_TOP = 36
-
 export type ShellModule = 'diary' | 'calories' | 'tagalog' | 'settings'
 
 interface ShellProps {
@@ -27,26 +24,18 @@ const SETTINGS_NAV = { id: 'settings' as const, label: 'Settings', Icon: Setting
 const RAIL_WIDTH = 52
 
 export function Shell({ module, onNavigate, children }: ShellProps): React.JSX.Element {
-  const electron = isElectron()
-
   return (
     <div className="flex h-full bg-background text-foreground">
       <aside
-        className={cn(
-          'flex shrink-0 flex-col border-r border-border bg-secondary',
-          electron && 'app-drag'
-        )}
+        className="flex shrink-0 flex-col border-r border-border bg-secondary"
         style={{ width: RAIL_WIDTH }}
         aria-label="Spaces"
       >
         {/*
-          Traffic-light clearance is top padding on the rail itself (drag chrome),
-          not a separate empty title strip. Web: no drag / no inset waste.
+          Normal macOS titlebar owns window chrome (real traffic lights).
+          No hiddenInset padding, no app-region drag, no custom light UI.
         */}
-        <nav
-          className="flex flex-1 flex-col items-center gap-1 px-1.5 pb-2"
-          style={{ paddingTop: electron ? TRAFFIC_LIGHT_PAD_TOP : 8 }}
-        >
+        <nav className="flex flex-1 flex-col items-center gap-1 px-1.5 py-2">
           {PRIMARY_NAV.map((item) => (
             <SpaceButton
               key={item.id}
@@ -88,7 +77,7 @@ function SpaceButton({ label, Icon, active, onClick }: SpaceButtonProps): React.
         aria-current={active ? 'page' : undefined}
         title={label}
         className={cn(
-          'app-no-drag peer flex size-9 cursor-pointer items-center justify-center rounded-md transition-colors',
+          'flex size-9 cursor-pointer items-center justify-center rounded-md transition-colors',
           active
             ? 'bg-muted text-foreground'
             : 'bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'
