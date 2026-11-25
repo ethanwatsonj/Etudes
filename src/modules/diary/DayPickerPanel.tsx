@@ -1,9 +1,8 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn, todayISODate } from '@/lib/utils'
 import {
   dayOfMonth,
-  endOfMonth,
   formatMonthLabel,
   monthGrid,
   shiftMonth,
@@ -28,24 +27,24 @@ export function DayPickerPanel({
   const monthLabel = formatMonthLabel(startOfMonth(monthAnchor))
 
   return (
-    <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
+    <div className="rounded-2xl border border-border/70 bg-card p-4 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
       <div className="mb-3 flex items-center justify-between gap-2">
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="h-9 w-9 cursor-pointer p-0"
+          className="h-9 w-9 cursor-pointer rounded-full p-0"
           aria-label="Previous month"
           onClick={() => onMonthChange(shiftMonth(monthAnchor, -1))}
         >
           <ChevronLeft className="h-4 w-4" />
         </Button>
-        <p className="text-sm font-semibold">{monthLabel}</p>
+        <p className="text-sm font-semibold tracking-tight">{monthLabel}</p>
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="h-9 w-9 cursor-pointer p-0"
+          className="h-9 w-9 cursor-pointer rounded-full p-0"
           aria-label="Next month"
           onClick={() => onMonthChange(shiftMonth(monthAnchor, 1))}
         >
@@ -53,7 +52,7 @@ export function DayPickerPanel({
         </Button>
       </div>
 
-      <div className="mb-1 grid grid-cols-7 gap-1 text-center text-[11px] text-muted-foreground">
+      <div className="mb-1.5 grid grid-cols-7 gap-1 text-center text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
         {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
           <span key={`${d}-${i}`}>{d}</span>
         ))}
@@ -71,28 +70,31 @@ export function DayPickerPanel({
               type="button"
               onClick={() => onSelect(date)}
               className={cn(
-                'flex h-10 cursor-pointer flex-col items-center justify-center rounded-lg text-sm tabular-nums transition-colors',
+                'flex h-10 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl text-sm tabular-nums transition-colors',
                 selectedDay
-                  ? 'bg-primary/20 font-semibold text-foreground'
-                  : 'hover:bg-muted',
-                isToday && !selectedDay && 'ring-1 ring-border'
+                  ? 'bg-[#8ECCFA]/20 font-semibold text-foreground'
+                  : 'hover:bg-muted/80',
+                isToday && !selectedDay && 'ring-1 ring-border/80'
               )}
             >
               <span>{dayOfMonth(date)}</span>
               <span
                 className={cn(
-                  'mt-0.5 h-1 w-1 rounded-full',
-                  hasEntry ? 'bg-foreground/70' : 'bg-transparent'
+                  'flex size-2.5 items-center justify-center rounded-full',
+                  hasEntry
+                    ? selectedDay
+                      ? 'bg-[#8ECCFA] text-[#12212c]'
+                      : 'bg-foreground/15 text-foreground/65'
+                    : 'bg-transparent'
                 )}
-              />
+                aria-hidden
+              >
+                {hasEntry ? <Check className="size-1.5" strokeWidth={3} /> : null}
+              </span>
             </button>
           )
         })}
       </div>
-
-      <p className="mt-3 text-center text-[11px] text-muted-foreground">
-        {startOfMonth(monthAnchor)} → {endOfMonth(monthAnchor)}
-      </p>
     </div>
   )
 }

@@ -28,7 +28,7 @@ import type {
 } from '@/types/diary-sessions'
 import { DayPickerPanel } from './DayPickerPanel'
 import { registerDiaryFlush } from './diary-flush'
-import { startOfMonth } from './day-helpers'
+import { dayOfMonth, startOfMonth, weekContaining, weekdayNarrow } from './day-helpers'
 import { SessionRunner } from './SessionRunner'
 
 function sessionKindIcon(kind: DiarySessionKind): LucideIcon {
@@ -84,18 +84,7 @@ function formatDayLabel(date: string): string {
   const [y, m, d] = date.split('-').map(Number)
   if (!y || !m || !d) return date
   return new Intl.DateTimeFormat(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric'
-  }).format(new Date(y, m - 1, d))
-}
-
-function formatDayLabelShort(date: string): string {
-  const [y, m, d] = date.split('-').map(Number)
-  if (!y || !m || !d) return date
-  return new Intl.DateTimeFormat(undefined, {
-    weekday: 'short',
+    weekday: 'long',
     month: 'short',
     day: 'numeric'
   }).format(new Date(y, m - 1, d))
@@ -164,6 +153,7 @@ export function DiaryView(): React.JSX.Element {
     exists: false
   })
   const entryDates = useMemo(() => new Set(items.map((item) => item.date)), [items])
+  const weekDays = useMemo(() => weekContaining(selected), [selected])
 
   latestDraft.current = {
     selected,
@@ -439,43 +429,37 @@ export function DiaryView(): React.JSX.Element {
   const planned = accomplishments.filter((item) => !isAccomplishmentDone(item))
   const done = accomplishments.filter((item) => isAccomplishmentDone(item))
   const saveHint = saving ? 'Saving…' : status
+  const today = todayISODate()
 
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
-      {/* Item-centric rail: date filter + Planned/Done for that day */}
+      {/* Item rail: week strip + calendar + spacious Planned/Done */}
       <aside
         className={cn(
-          'relative flex shrink-0 flex-col border-border bg-secondary/40',
-          'border-b md:h-full md:w-80 md:border-b-0 md:border-r'
+          'relative flex shrink-0 flex-col border-border bg-secondary/30',
+          'border-b md:h-full md:w-[22rem] md:border-b-0 md:border-r'
         )}
       >
-        <div className="relative z-30 border-b border-border px-2.5 py-2.5">
-          <div className="flex h-9 items-center gap-0.5">
-            <button
-              type="button"
-              className="inline-flex h-9 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm font-medium hover:bg-muted"
-              onClick={toggleCalendar}
-              aria-expanded={calendarOpen}
-              aria-label="Jump to date"
-            >
-              <span className="truncate">{formatDayLabelShort(selected)}</span>
+        <div className="relative z-30 space-y-3 border-b border-border/60 px-3.5 pb-3.5 pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate text-[15px] font-semibold tracking-tight text-foreground">
+                {formatDayLabel(selected)}
+              </p>
               {isToday ? (
-                <span className="shrink-0 text-[10px] font-normal uppercase tracking-wide text-muted-foreground">
-                  today
-                </span>
-              ) : null}
-              <ChevronDown
-                className={cn(
-                  'size-3.5 shrink-0 text-muted-foreground transition-transform',
-                  calendarOpen && 'rotate-180'
-                )}
-              />
-            </button>
+                <p className="text-[11px] text-muted-foreground">Today</p>
+              ) : (
+                <p className="font-mono text-[11px] text-muted-foreground">{selected}</p>
+              )}
+            </div>
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              className={cn('h-9 w-9 shrink-0 cursor-pointer p-0', calendarOpen && 'bg-muted')}
+              className={cn(
+                'h-9 w-9 shrink-0 cursor-pointer rounded-full p-0 text-muted-foreground',
+                calendarOpen && 'bg-muted text-foreground'
+              )}
               aria-label="Open calendar"
               aria-pressed={calendarOpen}
               onClick={toggleCalendar}
@@ -483,6 +467,14 @@ export function DiaryView(): React.JSX.Element {
               <CalendarDays className="size-4" aria-hidden />
             </Button>
           </div>
+
+          <WeekStrip
+            days={weekDays}
+            selected={selected}
+            today={today}
+            entryDates={entryDates}
+            onSelect={(next) => void selectDay(next)}
+          />
 
           {calendarOpen ? (
             <>
@@ -505,17 +497,46 @@ export function DiaryView(): React.JSX.Element {
           ) : null}
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto p-3 md:p-3.5">
+        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto px-3.5 py-4">
+          {/* One primary compose focus for the day */}
+          <div className="rounded-2xl bg-card px-3.5 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-border/50">
+            <label htmlFor={plannedInputId} className="mb-2 block text-[11px] font-medium text-muted-foreground">
+              What’s next
+            </label>
+            <div className="flex items-center gap-2">
+              <Input
+                id={plannedInputId}
+                value={plannedDraft}
+                onChange={(e) => setPlannedDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    addItem('planned')
+                  }
+                }}
+                placeholder="Add something for today…"
+                className="h-10 flex-1 border-0 bg-transparent px-0 text-[14px] shadow-none placeholder:text-muted-foreground/70 focus-visible:ring-0"
+                disabled={loading}
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-9 w-9 shrink-0 cursor-pointer rounded-full p-0 text-muted-foreground hover:bg-[#8ECCFA]/15 hover:text-foreground disabled:opacity-30"
+                onClick={() => addItem('planned')}
+                disabled={loading || !plannedDraft.trim()}
+                aria-label="Add planned"
+              >
+                <Plus className="size-4" aria-hidden />
+              </Button>
+            </div>
+          </div>
+
           <AccomplishmentSection
             title="Planned"
+            emptyHint="Nothing planned yet"
             items={planned}
-            draft={plannedDraft}
-            draftId={plannedInputId}
-            draftPlaceholder="Plan something…"
             loading={loading}
-            compact
-            onDraftChange={setPlannedDraft}
-            onAdd={() => addItem('planned')}
             onToggle={toggleAccomplishment}
             onUpdate={updateAccomplishment}
             onMove={(id, direction) => moveAccomplishment(id, direction, false)}
@@ -524,34 +545,46 @@ export function DiaryView(): React.JSX.Element {
 
           <AccomplishmentSection
             title="Done"
+            emptyHint="Check something off — quiet wins"
             items={done}
-            draft={doneDraft}
-            draftId={doneInputId}
-            draftPlaceholder="Log something done…"
             loading={loading}
             doneList
-            compact
-            onDraftChange={setDoneDraft}
-            onAdd={() => addItem('done')}
             onToggle={toggleAccomplishment}
             onUpdate={updateAccomplishment}
             onMove={(id, direction) => moveAccomplishment(id, direction, true)}
             onRemove={removeAccomplishment}
+            footer={
+              <div className="pt-1">
+                <label htmlFor={doneInputId} className="sr-only">
+                  Log something done
+                </label>
+                <Input
+                  id={doneInputId}
+                  value={doneDraft}
+                  onChange={(e) => setDoneDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      addItem('done')
+                    }
+                  }}
+                  placeholder="Already done? Log it…"
+                  className="h-9 border-0 bg-transparent px-1 text-[13px] text-muted-foreground shadow-none placeholder:text-muted-foreground/55 focus-visible:ring-0"
+                  disabled={loading}
+                />
+              </div>
+            }
           />
         </div>
       </aside>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto p-4 md:p-6">
-          <div className="flex items-start gap-3">
-            <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-xs text-muted-foreground md:text-[11px]">
-                <span className="font-medium text-foreground/80">{formatDayLabel(selected)}</span>
-                <span className="font-mono">
-                  {' '}
-                  · {selected}
-                  {isToday ? ' · today' : ''}
-                </span>
+        <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-auto px-5 py-6 md:px-8 md:py-8">
+          <div className="flex items-end gap-3">
+            <div className="min-w-0 flex-1 space-y-2">
+              <p className="text-[12px] text-muted-foreground">
+                {formatDayLabel(selected)}
+                {isToday ? ' · today' : ''}
               </p>
               <Input
                 value={title}
@@ -559,20 +592,18 @@ export function DiaryView(): React.JSX.Element {
                   setTitle(e.target.value)
                   markDirty()
                 }}
-                placeholder="Day title"
-                className="h-12 border-0 bg-transparent px-0 text-xl font-semibold shadow-none focus-visible:ring-0 md:h-11"
+                placeholder="Name this day"
+                className="h-12 border-0 bg-transparent px-0 text-[22px] font-semibold tracking-tight shadow-none placeholder:text-muted-foreground/45 focus-visible:ring-0 md:h-11 md:text-xl"
                 disabled={loading}
               />
             </div>
             {saveHint ? (
-              <span className="shrink-0 self-end pb-2 text-xs text-muted-foreground">{saveHint}</span>
+              <span className="shrink-0 pb-2 text-[11px] text-muted-foreground">{saveHint}</span>
             ) : null}
           </div>
 
           <section className="space-y-3">
-            <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Sessions
-            </h2>
+            <h2 className="text-[12px] font-medium text-muted-foreground">Sessions</h2>
             {sessions.length === 0 ? (
               <p className="text-sm leading-relaxed text-muted-foreground">
                 Session templates appear under diary/sessions/ in your data folder.
@@ -588,7 +619,7 @@ export function DiaryView(): React.JSX.Element {
                       type="button"
                       size="sm"
                       variant="secondary"
-                      className="h-auto min-h-10 gap-2 px-3 py-2 md:min-h-8"
+                      className="h-auto min-h-10 cursor-pointer gap-2 rounded-xl px-3.5 py-2.5 md:min-h-9"
                       disabled={loading || startingSessionId === session.id}
                       onClick={() => void startSession(session)}
                     >
@@ -614,18 +645,16 @@ export function DiaryView(): React.JSX.Element {
             )}
           </section>
 
-          <section className="flex min-h-0 flex-1 flex-col gap-2">
-            <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Notes
-            </h2>
+          <section className="flex min-h-0 flex-1 flex-col gap-3">
+            <h2 className="text-[12px] font-medium text-muted-foreground">Notes</h2>
             <Textarea
               value={body}
               onChange={(e) => {
                 setBody(e.target.value)
                 markDirty()
               }}
-              placeholder="Optional notes for the day…"
-              className="min-h-[200px] flex-1 resize-none text-base leading-relaxed md:text-[13px]"
+              placeholder="A few lines for the day…"
+              className="min-h-[220px] flex-1 resize-none rounded-2xl border-border/60 bg-card/60 px-4 py-3.5 text-base leading-relaxed shadow-none md:text-[14px]"
               disabled={loading}
             />
           </section>
@@ -644,68 +673,133 @@ export function DiaryView(): React.JSX.Element {
   )
 }
 
+function WeekStrip({
+  days,
+  selected,
+  today,
+  entryDates,
+  onSelect
+}: {
+  days: string[]
+  selected: string
+  today: string
+  entryDates: Set<string>
+  onSelect: (date: string) => void
+}): React.JSX.Element {
+  return (
+    <div className="grid grid-cols-7 gap-0.5" role="listbox" aria-label="Week">
+      {days.map((date) => {
+        const isSelected = date === selected
+        const isToday = date === today
+        const logged = entryDates.has(date)
+        return (
+          <button
+            key={date}
+            type="button"
+            role="option"
+            aria-selected={isSelected}
+            onClick={() => onSelect(date)}
+            className={cn(
+              'flex cursor-pointer flex-col items-center gap-1 rounded-xl px-0.5 py-1.5 transition-colors',
+              isSelected ? 'bg-[#8ECCFA]/18' : 'hover:bg-muted/70'
+            )}
+          >
+            <span
+              className={cn(
+                'text-[10px] font-medium uppercase tracking-wide',
+                isSelected ? 'text-foreground' : 'text-muted-foreground'
+              )}
+            >
+              {weekdayNarrow(date)}
+            </span>
+            <span
+              className={cn(
+                'text-[13px] tabular-nums',
+                isSelected ? 'font-semibold text-foreground' : 'text-foreground/80',
+                isToday && !isSelected && 'font-semibold'
+              )}
+            >
+              {dayOfMonth(date)}
+            </span>
+            <span
+              className={cn(
+                'flex size-3.5 items-center justify-center rounded-full transition-colors',
+                logged
+                  ? isSelected
+                    ? 'bg-[#8ECCFA] text-[#12212c]'
+                    : 'bg-foreground/12 text-foreground/70'
+                  : 'bg-transparent ring-1 ring-border/70'
+              )}
+              aria-hidden
+            >
+              {logged ? <Check className="size-2" strokeWidth={3} /> : null}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 interface AccomplishmentSectionProps {
   title: string
+  emptyHint: string
   items: DiaryAccomplishment[]
-  draft: string
-  draftId: string
-  draftPlaceholder: string
   loading: boolean
   doneList?: boolean
-  compact?: boolean
-  onDraftChange: (value: string) => void
-  onAdd: () => void
   onToggle: (id: string) => void
   onUpdate: (id: string, text: string) => void
   onMove: (id: string, direction: 'up' | 'down') => void
   onRemove: (id: string) => void
+  footer?: React.ReactNode
 }
 
 function AccomplishmentSection({
   title,
+  emptyHint,
   items,
-  draft,
-  draftId,
-  draftPlaceholder,
   loading,
   doneList = false,
-  compact = false,
-  onDraftChange,
-  onAdd,
   onToggle,
   onUpdate,
   onMove,
-  onRemove
+  onRemove,
+  footer
 }: AccomplishmentSectionProps): React.JSX.Element {
   return (
     <section className="space-y-2.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          {title}
-        </h2>
+      <div className="flex items-baseline justify-between gap-3 px-0.5">
+        <h2 className="text-[12px] font-medium text-muted-foreground">{title}</h2>
         {items.length > 0 ? (
-          <span className="font-mono text-[11px] text-muted-foreground">{items.length}</span>
+          <span className="text-[11px] tabular-nums text-muted-foreground/80">{items.length}</span>
         ) : null}
       </div>
 
-      {items.length > 0 ? (
-        <ul className="space-y-0.5">
+      {items.length === 0 ? (
+        <p className="px-0.5 text-[13px] leading-relaxed text-muted-foreground/70">{emptyHint}</p>
+      ) : (
+        <ul className="space-y-2">
           {items.map((item, index) => {
             const canMoveUp = index > 0
             const canMoveDown = index < items.length - 1
             return (
               <li
                 key={item.id}
-                className="group flex items-start gap-2 rounded-md px-0.5 py-0.5 transition-colors hover:bg-muted/40"
+                className={cn(
+                  'group flex items-start gap-2.5 rounded-2xl px-3 py-2.5 transition-colors',
+                  'bg-card/80 ring-1 ring-border/40',
+                  'hover:ring-border/70',
+                  doneList && 'bg-card/50'
+                )}
               >
                 <button
                   type="button"
                   className={cn(
-                    'mt-1.5 flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-[5px] border-2 transition-colors',
+                    'mt-0.5 flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
                     doneList
-                      ? 'border-foreground bg-foreground text-background'
-                      : 'border-muted-foreground/40 bg-card hover:border-foreground/55'
+                      ? 'bg-[#8ECCFA]/35 text-foreground'
+                      : 'ring-1 ring-muted-foreground/30 hover:ring-foreground/40'
                   )}
                   onClick={() => onToggle(item.id)}
                   disabled={loading}
@@ -713,14 +807,14 @@ function AccomplishmentSection({
                   aria-label={doneList ? 'Mark planned' : 'Mark done'}
                   role="checkbox"
                 >
-                  {doneList ? <Check className="size-3" strokeWidth={3} aria-hidden /> : null}
+                  {doneList ? <Check className="size-2.5" strokeWidth={2.75} aria-hidden /> : null}
                 </button>
                 <Input
                   value={item.text}
                   onChange={(e) => onUpdate(item.id, e.target.value)}
                   className={cn(
-                    'h-9 flex-1 border-0 bg-transparent px-0 text-[13px] shadow-none focus-visible:ring-0',
-                    doneList && 'text-muted-foreground line-through decoration-foreground/25'
+                    'h-auto min-h-8 flex-1 border-0 bg-transparent px-0 py-0.5 text-[13.5px] leading-snug shadow-none focus-visible:ring-0',
+                    doneList && 'text-muted-foreground'
                   )}
                   disabled={loading}
                 />
@@ -734,7 +828,7 @@ function AccomplishmentSection({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="size-7 p-0 text-muted-foreground hover:text-foreground"
+                    className="size-7 cursor-pointer p-0 text-muted-foreground hover:text-foreground"
                     onClick={() => onMove(item.id, 'up')}
                     disabled={loading || !canMoveUp}
                     aria-label="Move up"
@@ -745,7 +839,7 @@ function AccomplishmentSection({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="size-7 p-0 text-muted-foreground hover:text-foreground"
+                    className="size-7 cursor-pointer p-0 text-muted-foreground hover:text-foreground"
                     onClick={() => onMove(item.id, 'down')}
                     disabled={loading || !canMoveDown}
                     aria-label="Move down"
@@ -756,7 +850,7 @@ function AccomplishmentSection({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="size-7 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    className="size-7 cursor-pointer p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     onClick={() => onRemove(item.id)}
                     disabled={loading}
                     aria-label="Delete"
@@ -768,38 +862,9 @@ function AccomplishmentSection({
             )
           })}
         </ul>
-      ) : null}
+      )}
 
-      <div className={cn('flex gap-2', compact ? 'flex-col' : 'flex-col sm:flex-row sm:items-center')}>
-        <label htmlFor={draftId} className="sr-only">
-          {draftPlaceholder}
-        </label>
-        <Input
-          id={draftId}
-          value={draft}
-          onChange={(e) => onDraftChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              onAdd()
-            }
-          }}
-          placeholder={draftPlaceholder}
-          className="h-9 text-[13px]"
-          disabled={loading}
-        />
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          className={cn('h-9 gap-1.5', compact ? 'w-full' : 'w-full sm:w-auto')}
-          onClick={onAdd}
-          disabled={loading || !draft.trim()}
-        >
-          <Plus className="size-3.5" aria-hidden />
-          Add
-        </Button>
-      </div>
+      {footer}
     </section>
   )
 }

@@ -60,3 +60,19 @@ export function weekdayShort(date: string): string {
 export function dayOfMonth(date: string): string {
   return String(Number(date.slice(-2)))
 }
+
+/** Sunday-start week containing `date` (YYYY-MM-DD) — seven ISO dates. */
+export function weekContaining(date: string): string[] {
+  const [y, m, d] = date.split('-').map(Number)
+  const base = new Date(y, m - 1, d)
+  const sunday = new Date(y, m - 1, d - base.getDay())
+  const days: string[] = []
+  for (let i = 0; i < 7; i++) {
+    const next = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + i)
+    const yy = next.getFullYear()
+    const mm = String(next.getMonth() + 1).padStart(2, '0')
+    const dd = String(next.getDate()).padStart(2, '0')
+    days.push(`${yy}-${mm}-${dd}`)
+  }
+  return days
+}
