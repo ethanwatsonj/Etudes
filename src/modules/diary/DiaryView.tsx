@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
-  CalendarDays,
   Check,
   ChevronDown,
   ChevronUp,
@@ -14,23 +13,21 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { cn, todayISODate } from '@/lib/utils'
 import {
   isAccomplishmentDone,
   type DiaryAccomplishment,
-  type DiaryEntry,
-  type DiaryListItem
+  type DiaryEntry
 } from '@/types/diary'
 import type {
   DiarySessionDetail,
   DiarySessionKind,
   DiarySessionTemplate
 } from '@/types/diary-sessions'
-import { DayPickerPanel } from './DayPickerPanel'
 import { registerDiaryFlush } from './diary-flush'
-import { dayOfMonth, startOfMonth, weekContaining, weekdayNarrow } from './day-helpers'
 import { SessionRunner } from './SessionRunner'
+
+type InteractTab = 'next' | 'planned' | 'done'
 
 function sessionKindIcon(kind: DiarySessionKind): LucideIcon {
   if (kind === 'timer') return Timer
@@ -65,25 +62,6 @@ function moveWithinDoneState(
   return next
 }
 
-function formatDayLabel(date: string): string {
-  const [y, m, d] = date.split('-').map(Number)
-  if (!y || !m || !d) return date
-  return new Intl.DateTimeFormat(undefined, {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric'
-  }).format(new Date(y, m - 1, d))
-}
-
-/** Seeded / legacy junk titles that should read as blank in the editor. */
-function isJunkDayTitle(title: string, date: string): boolean {
-  const stored = title.trim()
-  if (!stored) return true
-  if (stored === date) return true
-  if (/^today$/i.test(stored)) return true
-  return false
-}
-
 function newAccomplishmentId(): string {
   return `a_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
 }
@@ -93,26 +71,21 @@ function nowIso(): string {
 }
 
 function draftFingerprint(draft: {
-  title: string
-  body: string
   accomplishments: DiaryAccomplishment[]
 }): string {
-  return JSON.stringify({
-    title: draft.title,
-    body: draft.body,
-    accomplishments: draft.accomplishments
-  })
+  return JSON.stringify({ accomplishments: draft.accomplishments })
 }
 
 export function DiaryView(): React.JSX.Element {
-  const [items, setItems] = useState<DiaryListItem[]>([])
-  const [selected, setSelected] = useState<string>(todayISODate())
+  // Not day-based in the UI — always the running today file under the hood.
+  const workingDate = todayISODate()
   const [entry, setEntry] = useState<DiaryEntry | null>(null)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [accomplishments, setAccomplishments] = useState<DiaryAccomplishment[]>([])
   const [plannedDraft, setPlannedDraft] = useState('')
   const [doneDraft, setDoneDraft] = useState('')
+  const [interactTab, setInteractTab] = useState<InteractTab>('next')
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
@@ -120,39 +93,29 @@ export function DiaryView(): React.JSX.Element {
   const [sessions, setSessions] = useState<DiarySessionTemplate[]>([])
   const [activeSession, setActiveSession] = useState<DiarySessionDetail | null>(null)
   const [startingSessionId, setStartingSessionId] = useState<string | null>(null)
-  const [calendarOpen, setCalendarOpen] = useState(false)
-  const [monthAnchor, setMonthAnchor] = useState(() => startOfMonth(todayISODate()))
   const plannedInputId = useId()
   const doneInputId = useId()
   const skipWatcherReload = useRef(false)
   const dirtyRef = useRef(false)
   const saveInFlight = useRef<Promise<void> | null>(null)
   const loadGeneration = useRef(0)
-  const navInFlight = useRef<Promise<void> | null>(null)
   const latestDraft = useRef({
-    selected,
-    title,
-    body,
+    selected: workingDate,
+    title: '',
+    body: '',
     tags: [] as string[],
     accomplishments,
     exists: false
   })
-  const entryDates = useMemo(() => new Set(items.map((item) => item.date)), [items])
-  const weekDays = useMemo(() => weekContaining(selected), [selected])
 
   latestDraft.current = {
-    selected,
+    selected: workingDate,
     title,
     body,
     tags: entry?.frontmatter.tags ?? [],
     accomplishments,
     exists: entry !== null
   }
-
-  const refreshList = useCallback(async () => {
-    const list = await window.etudes.diaryList()
-    setItems(list)
-  }, [])
 
   const refreshSessions = useCallback(async () => {
     try {
@@ -163,11 +126,10 @@ export function DiaryView(): React.JSX.Element {
     }
   }, [])
 
-  const applyEntry = useCallback((found: DiaryEntry | null, date: string) => {
+  const applyEntry = useCallback((found: DiaryEntry | null) => {
     setEntry(found)
-    const stored = found?.frontmatter.title?.trim() ?? ''
-    // Quiet default: no seeded "Today" / date-as-title junk labels.
-    setTitle(isJunkDayTitle(stored, date) ? '' : stored)
+    setTitle(found?.frontmatter.title?.trim() ?? '')
+    // Notes removed from UI — keep body only so we don't wipe existing files on save.
     setBody(found?.body ?? '')
     setAccomplishments(found?.frontmatter.accomplishments ?? [])
     setPlannedDraft('')
@@ -177,27 +139,22 @@ export function DiaryView(): React.JSX.Element {
     setStatus(null)
   }, [])
 
-  const loadEntry = useCallback(
-    async (date: string) => {
-      const generation = ++loadGeneration.current
-      setLoading(true)
-      try {
-        const found = await window.etudes.diaryGet(date)
-        if (generation !== loadGeneration.current) return
-        if (latestDraft.current.selected !== date) return
-        applyEntry(found, date)
-      } catch (err) {
-        if (generation !== loadGeneration.current) return
-        if (latestDraft.current.selected !== date) return
-        // Corrupt/unreadable day must not keep the previous day's fields painted.
-        applyEntry(null, date)
-        setStatus(err instanceof Error ? err.message : 'Could not load day')
-      } finally {
-        if (generation === loadGeneration.current) setLoading(false)
-      }
-    },
-    [applyEntry]
-  )
+  const loadEntry = useCallback(async () => {
+    const date = todayISODate()
+    const generation = ++loadGeneration.current
+    setLoading(true)
+    try {
+      const found = await window.etudes.diaryGet(date)
+      if (generation !== loadGeneration.current) return
+      applyEntry(found)
+    } catch (err) {
+      if (generation !== loadGeneration.current) return
+      applyEntry(null)
+      setStatus(err instanceof Error ? err.message : 'Could not load')
+    } finally {
+      if (generation === loadGeneration.current) setLoading(false)
+    }
+  }, [applyEntry])
 
   const persistDraft = useCallback(async (): Promise<void> => {
     if (saveInFlight.current) {
@@ -209,10 +166,8 @@ export function DiaryView(): React.JSX.Element {
     const cleaned = draft.accomplishments
       .map((item) => ({ ...item, text: item.text.trim() }))
       .filter((item) => item.text.length > 0)
-    const empty =
-      !draft.title.trim() && !draft.body.trim() && cleaned.length === 0
+    const empty = cleaned.length === 0 && !draft.title.trim() && !draft.body.trim()
 
-    // Day jump onto an empty day must not create a junk file until the user types.
     if (empty && !draft.exists) {
       dirtyRef.current = false
       setDirty(false)
@@ -235,19 +190,13 @@ export function DiaryView(): React.JSX.Element {
           tags: draft.tags,
           accomplishments: cleaned
         })
-        await refreshList()
-        if (latestDraft.current.selected !== draft.selected) return
-        // Edits during save: keep local draft dirty; don't clobber with stale response.
-        if (
-          dirtyRef.current ||
-          draftFingerprint(latestDraft.current) !== fingerprint
-        ) {
+        if (draftFingerprint(latestDraft.current) !== fingerprint || dirtyRef.current) {
           dirtyRef.current = true
           setDirty(true)
           setStatus(null)
           return
         }
-        applyEntry(saved, draft.selected)
+        applyEntry(saved)
         setStatus('Saved')
       } finally {
         setSaving(false)
@@ -257,7 +206,7 @@ export function DiaryView(): React.JSX.Element {
 
     saveInFlight.current = run
     await run
-  }, [applyEntry, refreshList])
+  }, [applyEntry])
 
   const flushIfDirty = useCallback(async (): Promise<void> => {
     if (!dirtyRef.current) return
@@ -265,23 +214,21 @@ export function DiaryView(): React.JSX.Element {
   }, [persistDraft])
 
   useEffect(() => {
-    void refreshList()
     void refreshSessions()
-    void loadEntry(selected)
-  }, [refreshList, refreshSessions, loadEntry, selected])
+    void loadEntry()
+  }, [refreshSessions, loadEntry])
 
   useEffect(() => {
     return window.etudes.onDataChanged((payload) => {
       if (payload.kind !== 'diary') return
-      void refreshList()
       void refreshSessions()
       if (skipWatcherReload.current) {
         skipWatcherReload.current = false
         return
       }
-      if (!dirtyRef.current) void loadEntry(selected)
+      if (!dirtyRef.current) void loadEntry()
     })
-  }, [refreshList, refreshSessions, loadEntry, selected])
+  }, [refreshSessions, loadEntry])
 
   useEffect(() => {
     if (!dirty || loading) return
@@ -289,7 +236,7 @@ export function DiaryView(): React.JSX.Element {
       void persistDraft()
     }, 400)
     return () => window.clearTimeout(timer)
-  }, [dirty, loading, title, body, accomplishments, persistDraft])
+  }, [dirty, loading, accomplishments, persistDraft])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
@@ -306,33 +253,9 @@ export function DiaryView(): React.JSX.Element {
     registerDiaryFlush(flushIfDirty)
     return () => {
       registerDiaryFlush(null)
-      // Best-effort if navigation did not await flushDiaryIfNeeded.
       if (dirtyRef.current) void persistDraft()
     }
   }, [flushIfDirty, persistDraft])
-
-  async function selectDay(date: string): Promise<void> {
-    if (date === selected) {
-      setCalendarOpen(false)
-      return
-    }
-    const run = (async () => {
-      if (navInFlight.current) await navInFlight.current
-      await flushIfDirty()
-      setSelected(date)
-      setMonthAnchor(startOfMonth(date))
-      setCalendarOpen(false)
-    })()
-    navInFlight.current = run.finally(() => {
-      if (navInFlight.current === run) navInFlight.current = null
-    })
-    await run
-  }
-
-  function toggleCalendar(): void {
-    setMonthAnchor(startOfMonth(selected))
-    setCalendarOpen((open) => !open)
-  }
 
   async function startSession(template: DiarySessionTemplate): Promise<void> {
     await flushIfDirty()
@@ -354,12 +277,12 @@ export function DiaryView(): React.JSX.Element {
 
   function handleSessionCompleted(saved: DiaryEntry): void {
     skipWatcherReload.current = true
-    if (saved.date === selected) {
-      applyEntry(saved, saved.date)
+    if (saved.date === todayISODate()) {
+      applyEntry(saved)
     }
     setActiveSession(null)
+    setInteractTab('done')
     setStatus('Logged to Done')
-    void refreshList()
   }
 
   function markDirty(): void {
@@ -410,118 +333,39 @@ export function DiaryView(): React.JSX.Element {
     markDirty()
   }
 
-  const isToday = selected === todayISODate()
   const planned = accomplishments.filter((item) => !isAccomplishmentDone(item))
   const done = accomplishments.filter((item) => isAccomplishmentDone(item))
   const saveHint = saving ? 'Saving…' : status
-  const today = todayISODate()
+
+  const interactTabs: { id: InteractTab; label: string }[] = [
+    { id: 'next', label: 'What’s next' },
+    { id: 'planned', label: 'Planned' },
+    { id: 'done', label: 'Done' }
+  ]
 
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
-      {/* Item rail: week strip + calendar + spacious Planned/Done */}
+      {/* Left: planned / done items */}
       <aside
         className={cn(
-          'relative flex shrink-0 flex-col border-border bg-secondary/30',
-          'border-b md:h-full md:w-[22rem] md:border-b-0 md:border-r'
+          'flex min-h-0 shrink-0 flex-col border-border bg-secondary/30',
+          'border-b md:h-full md:w-[min(100%,24rem)] md:border-b-0 md:border-r'
         )}
       >
-        <div className="relative z-30 space-y-3 border-b border-border/60 px-3.5 pb-3.5 pt-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate text-[15px] font-semibold tracking-tight text-foreground">
-                {formatDayLabel(selected)}
-              </p>
-              {isToday ? (
-                <p className="text-[11px] text-muted-foreground">Today</p>
-              ) : (
-                <p className="font-mono text-[11px] text-muted-foreground">{selected}</p>
-              )}
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className={cn(
-                'h-9 w-9 shrink-0 cursor-pointer rounded-full p-0 text-muted-foreground',
-                calendarOpen && 'bg-muted text-foreground'
-              )}
-              aria-label="Open calendar"
-              aria-pressed={calendarOpen}
-              onClick={toggleCalendar}
-            >
-              <CalendarDays className="size-4" aria-hidden />
-            </Button>
-          </div>
-
-          <WeekStrip
-            days={weekDays}
-            selected={selected}
-            today={today}
-            entryDates={entryDates}
-            onSelect={(next) => void selectDay(next)}
-          />
-
-          {calendarOpen ? (
-            <>
-              <button
-                type="button"
-                className="fixed inset-0 z-40 cursor-default bg-transparent"
-                aria-label="Dismiss calendar"
-                onClick={() => setCalendarOpen(false)}
-              />
-              <div className="absolute left-2 right-2 top-full z-50 mt-1.5">
-                <DayPickerPanel
-                  selected={selected}
-                  monthAnchor={monthAnchor}
-                  entryDates={entryDates}
-                  onSelect={(next) => void selectDay(next)}
-                  onMonthChange={setMonthAnchor}
-                />
-              </div>
-            </>
+        <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
+          <h2 className="text-[15px] font-semibold tracking-tight">Accomplishments</h2>
+          {saveHint ? (
+            <span className="text-[11px] text-muted-foreground">{saveHint}</span>
           ) : null}
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto px-3.5 py-4">
-          {/* One primary compose focus for the day */}
-          <div className="rounded-2xl bg-card px-3.5 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-border/50">
-            <label htmlFor={plannedInputId} className="mb-2 block text-[11px] font-medium text-muted-foreground">
-              What’s next
-            </label>
-            <div className="flex items-center gap-2">
-              <Input
-                id={plannedInputId}
-                value={plannedDraft}
-                onChange={(e) => setPlannedDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    addItem('planned')
-                  }
-                }}
-                placeholder="Add something for today…"
-                className="h-10 flex-1 border-0 bg-transparent px-0 text-[14px] shadow-none placeholder:text-muted-foreground/70 focus-visible:ring-0"
-                disabled={loading}
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-9 w-9 shrink-0 cursor-pointer rounded-full p-0 text-muted-foreground hover:bg-[#8ECCFA]/15 hover:text-foreground disabled:opacity-30"
-                onClick={() => addItem('planned')}
-                disabled={loading || !plannedDraft.trim()}
-                aria-label="Add planned"
-              >
-                <Plus className="size-4" aria-hidden />
-              </Button>
-            </div>
-          </div>
-
           <AccomplishmentSection
             title="Planned"
-            emptyHint="Nothing planned yet"
+            emptyHint="Nothing planned"
             items={planned}
             loading={loading}
+            emphasized={interactTab === 'planned'}
             onToggle={toggleAccomplishment}
             onUpdate={updateAccomplishment}
             onMove={(id, direction) => moveAccomplishment(id, direction, false)}
@@ -530,89 +374,137 @@ export function DiaryView(): React.JSX.Element {
 
           <AccomplishmentSection
             title="Done"
-            emptyHint="Check something off — quiet wins"
+            emptyHint="Nothing logged yet"
             items={done}
             loading={loading}
             doneList
+            emphasized={interactTab === 'done'}
             onToggle={toggleAccomplishment}
             onUpdate={updateAccomplishment}
             onMove={(id, direction) => moveAccomplishment(id, direction, true)}
             onRemove={removeAccomplishment}
-            footer={
-              <div className="pt-1">
-                <label htmlFor={doneInputId} className="sr-only">
-                  Log something done
-                </label>
-                <Input
-                  id={doneInputId}
-                  value={doneDraft}
-                  onChange={(e) => setDoneDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      addItem('done')
-                    }
-                  }}
-                  placeholder="Already done? Log it…"
-                  className="h-9 border-0 bg-transparent px-1 text-[13px] text-muted-foreground shadow-none placeholder:text-muted-foreground/55 focus-visible:ring-0"
-                  disabled={loading}
-                />
-              </div>
-            }
           />
         </div>
       </aside>
 
+      {/* Right: how to accomplish + What’s next / Planned / Done interaction */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-auto px-5 py-6 md:px-8 md:py-8">
-          <div className="flex items-end gap-3">
-            <div className="min-w-0 flex-1 space-y-2">
-              <p className="text-[12px] text-muted-foreground">
-                {formatDayLabel(selected)}
-                {isToday ? ' · today' : ''}
-              </p>
+        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto px-5 py-6 md:px-8 md:py-8">
+          <div className="flex flex-wrap gap-1" role="tablist" aria-label="Interaction">
+            {interactTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={interactTab === tab.id}
+                className={cn(
+                  'h-9 cursor-pointer rounded-lg px-3 text-[13px] transition-colors',
+                  interactTab === tab.id
+                    ? 'bg-muted font-medium text-foreground'
+                    : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+                )}
+                onClick={() => setInteractTab(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {interactTab === 'next' ? (
+            <div className="rounded-2xl bg-card px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-border/50">
+              <label
+                htmlFor={plannedInputId}
+                className="mb-2 block text-[11px] font-medium text-muted-foreground"
+              >
+                What’s next
+              </label>
+              <div className="flex items-center gap-2">
+                <Input
+                  id={plannedInputId}
+                  value={plannedDraft}
+                  onChange={(e) => setPlannedDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      addItem('planned')
+                    }
+                  }}
+                  placeholder="Add to Planned…"
+                  className="h-11 flex-1 border-0 bg-transparent px-0 text-[15px] shadow-none placeholder:text-muted-foreground/70 focus-visible:ring-0"
+                  disabled={loading}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-10 w-10 shrink-0 cursor-pointer rounded-full p-0 text-muted-foreground hover:bg-[#8ECCFA]/15 hover:text-foreground disabled:opacity-30"
+                  onClick={() => addItem('planned')}
+                  disabled={loading || !plannedDraft.trim()}
+                  aria-label="Add planned"
+                >
+                  <Plus className="size-4" aria-hidden />
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          {interactTab === 'planned' ? (
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Pick a way to work a Planned item — timer, guided steps, or a video.
+            </p>
+          ) : null}
+
+          {interactTab === 'done' ? (
+            <div className="rounded-2xl bg-card px-4 py-4 ring-1 ring-border/50">
+              <label
+                htmlFor={doneInputId}
+                className="mb-2 block text-[11px] font-medium text-muted-foreground"
+              >
+                Log to Done
+              </label>
               <Input
-                value={title}
-                onChange={(e) => {
-                  setTitle(e.target.value)
-                  markDirty()
+                id={doneInputId}
+                value={doneDraft}
+                onChange={(e) => setDoneDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    addItem('done')
+                  }
                 }}
-                placeholder="Name this day"
-                className="h-12 border-0 bg-transparent px-0 text-[22px] font-semibold tracking-tight shadow-none placeholder:text-muted-foreground/45 focus-visible:ring-0 md:h-11 md:text-xl"
+                placeholder="Already finished? Add it…"
+                className="h-11 border-0 bg-transparent px-0 text-[15px] shadow-none placeholder:text-muted-foreground/70 focus-visible:ring-0"
                 disabled={loading}
               />
             </div>
-            {saveHint ? (
-              <span className="shrink-0 pb-2 text-[11px] text-muted-foreground">{saveHint}</span>
-            ) : null}
-          </div>
+          ) : null}
 
           <section className="space-y-3">
-            <h2 className="text-[12px] font-medium text-muted-foreground">Sessions</h2>
+            <h2 className="text-[12px] font-medium text-muted-foreground">How</h2>
             {sessions.length === 0 ? (
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Session templates appear under diary/sessions/ in your data folder.
+                Session templates (timer, yoga video, …) live under diary/sessions/ in your data
+                folder.
               </p>
             ) : (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-col gap-2 sm:max-w-md">
                 {sessions.map((session) => {
                   const KindGlyph = sessionKindIcon(session.kind)
                   return (
                     <Button
                       key={session.id}
                       type="button"
-                      size="sm"
                       variant="secondary"
-                      className="h-9 cursor-pointer gap-2 rounded-xl px-3.5"
+                      className="h-12 cursor-pointer justify-start gap-3 rounded-xl px-4 text-[15px]"
                       disabled={loading || startingSessionId === session.id}
                       onClick={() => void startSession(session)}
                     >
                       <KindGlyph
-                        className="size-3.5 shrink-0 text-muted-foreground"
+                        className="size-4 shrink-0 text-muted-foreground"
                         strokeWidth={1.75}
                         aria-hidden
                       />
-                      <span>
+                      <span className="truncate">
                         {startingSessionId === session.id ? 'Opening…' : session.title}
                       </span>
                     </Button>
@@ -621,27 +513,13 @@ export function DiaryView(): React.JSX.Element {
               </div>
             )}
           </section>
-
-          <section className="flex min-h-0 flex-1 flex-col gap-3">
-            <h2 className="text-[12px] font-medium text-muted-foreground">Notes</h2>
-            <Textarea
-              value={body}
-              onChange={(e) => {
-                setBody(e.target.value)
-                markDirty()
-              }}
-              placeholder="A few lines for the day…"
-              className="min-h-[220px] flex-1 resize-none rounded-2xl border-border/60 bg-card/60 px-4 py-3.5 text-base leading-relaxed shadow-none md:text-[14px]"
-              disabled={loading}
-            />
-          </section>
         </div>
       </div>
 
       {activeSession
         ? createPortal(
             <SessionRunner
-              date={selected}
+              date={workingDate}
               session={activeSession}
               onClose={() => setActiveSession(null)}
               onCompleted={handleSessionCompleted}
@@ -653,85 +531,17 @@ export function DiaryView(): React.JSX.Element {
   )
 }
 
-function WeekStrip({
-  days,
-  selected,
-  today,
-  entryDates,
-  onSelect
-}: {
-  days: string[]
-  selected: string
-  today: string
-  entryDates: Set<string>
-  onSelect: (date: string) => void
-}): React.JSX.Element {
-  return (
-    <div className="grid grid-cols-7 gap-0.5" role="listbox" aria-label="Week">
-      {days.map((date) => {
-        const isSelected = date === selected
-        const isToday = date === today
-        const logged = entryDates.has(date)
-        return (
-          <button
-            key={date}
-            type="button"
-            role="option"
-            aria-selected={isSelected}
-            onClick={() => onSelect(date)}
-            className={cn(
-              'flex cursor-pointer flex-col items-center gap-1 rounded-xl px-0.5 py-1.5 transition-colors',
-              isSelected ? 'bg-[#8ECCFA]/18' : 'hover:bg-muted/70'
-            )}
-          >
-            <span
-              className={cn(
-                'text-[10px] font-medium uppercase tracking-wide',
-                isSelected ? 'text-foreground' : 'text-muted-foreground'
-              )}
-            >
-              {weekdayNarrow(date)}
-            </span>
-            <span
-              className={cn(
-                'text-[13px] tabular-nums',
-                isSelected ? 'font-semibold text-foreground' : 'text-foreground/80',
-                isToday && !isSelected && 'font-semibold'
-              )}
-            >
-              {dayOfMonth(date)}
-            </span>
-            <span
-              className={cn(
-                'flex size-3.5 items-center justify-center rounded-full transition-colors',
-                logged
-                  ? isSelected
-                    ? 'bg-[#8ECCFA] text-[#12212c]'
-                    : 'bg-foreground/12 text-foreground/70'
-                  : 'bg-transparent ring-1 ring-border/70'
-              )}
-              aria-hidden
-            >
-              {logged ? <Check className="size-2" strokeWidth={3} /> : null}
-            </span>
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
 interface AccomplishmentSectionProps {
   title: string
   emptyHint: string
   items: DiaryAccomplishment[]
   loading: boolean
   doneList?: boolean
+  emphasized?: boolean
   onToggle: (id: string) => void
   onUpdate: (id: string, text: string) => void
   onMove: (id: string, direction: 'up' | 'down') => void
   onRemove: (id: string) => void
-  footer?: React.ReactNode
 }
 
 function AccomplishmentSection({
@@ -740,14 +550,14 @@ function AccomplishmentSection({
   items,
   loading,
   doneList = false,
+  emphasized = false,
   onToggle,
   onUpdate,
   onMove,
-  onRemove,
-  footer
+  onRemove
 }: AccomplishmentSectionProps): React.JSX.Element {
   return (
-    <section className="space-y-2.5">
+    <section className={cn('space-y-2.5', emphasized && 'rounded-2xl bg-card/40 p-2 ring-1 ring-[#8ECCFA]/25')}>
       <div className="flex items-baseline justify-between gap-3 px-0.5">
         <h2 className="text-[12px] font-medium text-muted-foreground">{title}</h2>
         {items.length > 0 ? (
@@ -856,8 +666,6 @@ function AccomplishmentSection({
           })}
         </ul>
       )}
-
-      {footer}
     </section>
   )
 }
