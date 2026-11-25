@@ -32,8 +32,8 @@ On first launch, pick a folder (suggested: `~/Library/Mobile Documents/com~apple
 └── calories/logs/YYYY/MM/YYYY-MM-DD.jsonl
 ```
 
-- Diary: Markdown with YAML frontmatter  
-- Calories: JSONL (one object per line)
+- Diary: Markdown with YAML frontmatter (`title`, `accomplishments[]`, notes body)  
+- Calories: JSONL (one object per line) — stub UI only; full calorie work is later
 
 ## Intentionally out of v1 scaffold
 

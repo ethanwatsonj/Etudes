@@ -1,7 +1,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import matter from 'gray-matter'
-import type { DiaryEntry, DiaryFrontmatter, DiaryListItem } from '../../../src/types/diary'
+import type {
+  DiaryAccomplishment,
+  DiaryEntry,
+  DiaryFrontmatter,
+  DiaryListItem,
+  DiaryUpsertInput
+} from '../../../src/types/diary'
 import { diaryRelativePath } from '../../../src/lib/paths'
 import { requireDataRoot } from './data-root'
 
@@ -9,16 +15,42 @@ function absoluteDiaryPath(dataRoot: string, date: string): string {
   return join(dataRoot, diaryRelativePath(date))
 }
 
+function normalizeAccomplishments(raw: unknown): DiaryAccomplishment[] {
+  if (!Array.isArray(raw)) return []
+  const out: DiaryAccomplishment[] = []
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i]
+    if (typeof item === 'string') {
+      const text = item.trim()
+      if (!text) continue
+      out.push({ id: `a_${i + 1}`, text })
+      continue
+    }
+    if (item && typeof item === 'object') {
+      const record = item as Record<string, unknown>
+      const text = typeof record.text === 'string' ? record.text.trim() : ''
+      if (!text) continue
+      const id =
+        typeof record.id === 'string' && record.id.trim()
+          ? record.id.trim()
+          : `a_${i + 1}`
+      out.push({ id, text })
+    }
+  }
+  return out
+}
+
 function parseEntry(filePath: string, date: string): DiaryEntry {
   const raw = readFileSync(filePath, 'utf8')
   const parsed = matter(raw)
-  const data = parsed.data as Partial<DiaryFrontmatter>
+  const data = parsed.data as Partial<DiaryFrontmatter> & { accomplishments?: unknown }
   const frontmatter: DiaryFrontmatter = {
     id: data.id ?? date,
     date: data.date ?? date,
     title: data.title ?? date,
     tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
     mood: data.mood ?? null,
+    accomplishments: normalizeAccomplishments(data.accomplishments),
     createdAt: data.createdAt ?? new Date().toISOString(),
     updatedAt: data.updatedAt ?? new Date().toISOString()
   }
@@ -51,7 +83,8 @@ export function listDiaryEntries(): DiaryListItem[] {
         date: entry.date,
         title: entry.frontmatter.title,
         path: entry.path,
-        tags: entry.frontmatter.tags
+        tags: entry.frontmatter.tags,
+        accomplishmentCount: entry.frontmatter.accomplishments.length
       })
     } catch {
       // skip corrupt files
@@ -68,24 +101,26 @@ export function getDiaryEntry(date: string): DiaryEntry | null {
   return parseEntry(filePath, date)
 }
 
-export function upsertDiaryEntry(
-  date: string,
-  title: string,
-  body: string,
-  tags: string[] = []
-): DiaryEntry {
+export function upsertDiaryEntry(input: DiaryUpsertInput): DiaryEntry {
+  const { date, title, body, tags = [], accomplishments } = input
   const dataRoot = requireDataRoot()
   const filePath = absoluteDiaryPath(dataRoot, date)
   mkdirSync(join(filePath, '..'), { recursive: true })
 
   const existing = existsSync(filePath) ? parseEntry(filePath, date) : null
   const now = new Date().toISOString()
+  const nextAccomplishments =
+    accomplishments !== undefined
+      ? normalizeAccomplishments(accomplishments)
+      : (existing?.frontmatter.accomplishments ?? [])
+
   const frontmatter: DiaryFrontmatter = {
     id: existing?.frontmatter.id ?? date,
     date,
     title: title.trim() || date,
     tags,
     mood: existing?.frontmatter.mood ?? null,
+    accomplishments: nextAccomplishments,
     createdAt: existing?.frontmatter.createdAt ?? now,
     updatedAt: now
   }
