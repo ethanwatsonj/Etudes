@@ -63,6 +63,8 @@ export function readMeta(dataRoot: string): EtudesMeta | null {
 export function ensureSchema(dataRoot: string): EtudesMeta {
   mkdirSync(join(dataRoot, '.etudes'), { recursive: true })
   mkdirSync(join(dataRoot, 'diary', 'entries'), { recursive: true })
+  // Diary session templates seed lazily in diary-sessions-io on first list/get.
+  mkdirSync(join(dataRoot, 'diary', 'sessions'), { recursive: true })
   mkdirSync(join(dataRoot, 'calories', 'logs'), { recursive: true })
   // Tagalog is an optional sibling folder — create skeleton dirs here;
   // profile/vocab seed happens lazily in tagalog-io on first module open.

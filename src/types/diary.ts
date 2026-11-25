@@ -1,6 +1,11 @@
 export interface DiaryAccomplishment {
   id: string
   text: string
+  /** Optional metadata when logged from a diary session launcher. */
+  source?: string
+  sessionId?: string
+  modeId?: string
+  completedAt?: string
 }
 
 export interface DiaryFrontmatter {

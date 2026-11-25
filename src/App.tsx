@@ -3,22 +3,50 @@ import { Onboarding } from '@/shell/onboarding'
 import { SettingsView, Shell, type ShellModule } from '@/shell/Shell'
 import { DiaryView } from '@/modules/diary/DiaryView'
 import { CaloriesView } from '@/modules/calories/CaloriesView'
-import { installPlatformApi } from '@/lib/platform/install'
 import { TagalogView } from '@/modules/tagalog/TagalogView'
+import { isElectron } from '@/lib/platform'
+import { BROWSER_DATA_ROOT } from '@/lib/platform/browser-api'
+import { installPlatformApi } from '@/lib/platform/install'
 
 type BootState =
   | { status: 'loading' }
   | { status: 'needs-root' }
   | { status: 'ready'; dataRoot: string; schemaVersion: number | null }
 
+/** Web annotate: paint immediately with mock root (no Loading… gate). */
+function initialBoot(): BootState {
+  installPlatformApi()
+  if (!isElectron()) {
+    return { status: 'ready', dataRoot: BROWSER_DATA_ROOT, schemaVersion: 1 }
+  }
+  return { status: 'loading' }
+}
+
 export default function App(): React.JSX.Element {
-  const [boot, setBoot] = useState<BootState>({ status: 'loading' })
+  const [boot, setBoot] = useState<BootState>(initialBoot)
   const [module, setModule] = useState<ShellModule>('diary')
 
   const refreshBoot = useCallback(async () => {
     try {
-      // Idempotent: covers Cursor browser tabs where preload never runs.
       installPlatformApi()
+      if (!window.etudes) {
+        setBoot({ status: 'needs-root' })
+        return
+      }
+      // Browser mock: keep UI ready; refresh schema/path from store.
+      if (!isElectron()) {
+        const ensured = await window.etudes.ensureDataRoot()
+        if (ensured.ok) {
+          setBoot({
+            status: 'ready',
+            dataRoot: ensured.dataRoot,
+            schemaVersion: ensured.meta.schemaVersion
+          })
+        } else {
+          setBoot({ status: 'ready', dataRoot: BROWSER_DATA_ROOT, schemaVersion: 1 })
+        }
+        return
+      }
       const prefs = await window.etudes.prefsGet()
       if (!prefs.dataRoot) {
         setBoot({ status: 'needs-root' })
@@ -36,6 +64,10 @@ export default function App(): React.JSX.Element {
       })
     } catch (err) {
       console.error('[etudes] boot failed', err)
+      if (!isElectron()) {
+        setBoot({ status: 'ready', dataRoot: BROWSER_DATA_ROOT, schemaVersion: 1 })
+        return
+      }
       setBoot({ status: 'needs-root' })
     }
   }, [])

@@ -34,7 +34,20 @@ function normalizeAccomplishments(raw: unknown): DiaryAccomplishment[] {
         typeof record.id === 'string' && record.id.trim()
           ? record.id.trim()
           : `a_${i + 1}`
-      out.push({ id, text })
+      const accomplishment: DiaryAccomplishment = { id, text }
+      if (typeof record.source === 'string' && record.source.trim()) {
+        accomplishment.source = record.source.trim()
+      }
+      if (typeof record.sessionId === 'string' && record.sessionId.trim()) {
+        accomplishment.sessionId = record.sessionId.trim()
+      }
+      if (typeof record.modeId === 'string' && record.modeId.trim()) {
+        accomplishment.modeId = record.modeId.trim()
+      }
+      if (typeof record.completedAt === 'string' && record.completedAt.trim()) {
+        accomplishment.completedAt = record.completedAt.trim()
+      }
+      out.push(accomplishment)
     }
   }
   return out

@@ -123,6 +123,8 @@
   --etudes-sidebar: var(--grabbit-neutral-0);
   --etudes-fg: #212121;
   --etudes-muted: #4d4d4d;
+  /* Subtle neutral wash (nav hover, secondary button hover) — not card/surface */
+  --etudes-muted-bg: var(--grabbit-neutral-2);
   --etudes-border: var(--grabbit-neutral-3);
   --etudes-field: var(--grabbit-neutral-1);
   --etudes-accent: var(--grabbit-blue-2);
@@ -144,6 +146,7 @@
     --etudes-sidebar: var(--grabbit-neutral-8);
     --etudes-fg: #dedede;
     --etudes-muted: #b3b3b3;
+    --etudes-muted-bg: var(--grabbit-neutral-7);
     --etudes-border: var(--grabbit-neutral-7);
     --etudes-field: var(--grabbit-neutral-9);
     --etudes-accent: var(--grabbit-blue-2);
