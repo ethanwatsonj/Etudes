@@ -67,13 +67,10 @@ export function ConnectionsSettings(): React.JSX.Element {
 
   return (
     <div className="min-w-0 space-y-3 rounded-md border border-border bg-card p-4">
-      <div>
-        <p className="text-xs uppercase tracking-wide text-muted-foreground">Connections</p>
-        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          Sign in for calendar, drive, and shared identity. Session state stays in{' '}
-          {electron ? 'Electron userData' : 'browser localStorage'} — never the data-root folder.
-        </p>
-      </div>
+      <p className="text-sm leading-relaxed text-muted-foreground">
+        Session state stays in {electron ? 'Electron userData' : 'browser localStorage'} — never the
+        data-root folder.
+      </p>
       {CONNECTION_PROVIDER_META.map((provider) => {
         const status = statuses.find((item) => item.id === provider.id)
         const connected = status?.connected ?? false
