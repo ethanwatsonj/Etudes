@@ -1,14 +1,153 @@
+/*
+  Grabbit design tokens — ported from Grabbit-iOS DesignTokens.swift
+  Source: ~/Documents/GitHub/Grabbit-iOS/Grabbit/Design/DesignTokens.swift
+  Cross-check: grabbit-swiftui global.css (Electron CSS port of same palette)
+*/
+
+@font-face {
+  font-family: 'Geist';
+  src: url('../assets/fonts/Geist-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist';
+  src: url('../assets/fonts/Geist-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist';
+  src: url('../assets/fonts/Geist-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist';
+  src: url('../assets/fonts/Geist-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../assets/fonts/GeistMono-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../assets/fonts/GeistMono-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../assets/fonts/GeistMono-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  /* REPLACE: Ethan — brand & visual direction */
-  --etudes-bg: #f7f7f5;
-  --etudes-fg: #1a1a1a;
-  --etudes-muted: #6b6b6b;
-  --etudes-border: #e4e4e0;
-  --etudes-accent: #2f2f2f; /* neutral stand-in; not purple */
-  --etudes-accent-fg: #f7f7f5;
-  --etudes-surface: #ffffff;
-  --etudes-sidebar: #f0f0ec;
-  --etudes-radius: 8px;
-  --etudes-font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --etudes-font-display: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  /* Palette.neutral — DesignTokens.Palette.neutral[0…9] */
+  --grabbit-neutral-0: #fafafa;
+  --grabbit-neutral-1: #f5f5f5;
+  --grabbit-neutral-2: #ebebeb;
+  --grabbit-neutral-3: #e0e0e0;
+  --grabbit-neutral-4: #a1a1a1;
+  --grabbit-neutral-5: #737373;
+  --grabbit-neutral-6: #525252;
+  --grabbit-neutral-7: #424242;
+  --grabbit-neutral-8: #2a2a2a;
+  --grabbit-neutral-9: #171717;
+
+  /* Palette.blue — step 2 is brand sky / primary #8ECCFA */
+  --grabbit-blue-0: #e9f5fe;
+  --grabbit-blue-1: #d4ecff;
+  --grabbit-blue-2: #8eccfa;
+  --grabbit-blue-3: #6aaee0;
+  --grabbit-blue-4: #589ac9;
+  --grabbit-blue-5: #4d88b3;
+  --grabbit-blue-6: #3d6f93;
+  --grabbit-blue-7: #305671;
+  --grabbit-blue-8: #213b4e;
+  --grabbit-blue-9: #12212c;
+
+  /* Accent / status swatches from Palette */
+  --grabbit-tomato: #ff4a45;
+  --grabbit-tangerine: #ff8a38;
+  --grabbit-gold: #f0a800;
+  --grabbit-sage: #2ec87a;
+  --grabbit-peacock: #00b4d4;
+  --grabbit-grape: #9d66f0;
+  --grabbit-flamingo: #f04e88;
+
+  /* Radius — DesignTokens.Radius */
+  --grabbit-radius-sm: 4px;
+  --grabbit-radius-md: 8px;
+  --grabbit-radius-lg: 12px;
+
+  /* Spacing — DesignTokens.Spacing (4pt grid) */
+  --grabbit-space-xs: 4px;
+  --grabbit-space-sm: 8px;
+  --grabbit-space-md: 12px;
+  --grabbit-space-lg: 16px;
+  --grabbit-space-xl: 24px;
+  --grabbit-space-xxl: 32px;
+
+  /* Typography — DesignTokens.Typography */
+  --grabbit-font-sans: 'Geist', -apple-system, BlinkMacSystemFont, ui-sans-serif, system-ui, sans-serif;
+  --grabbit-font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --grabbit-type-caption: 11px;
+  --grabbit-type-label: 13px;
+  --grabbit-type-body: 16px;
+  --grabbit-type-title: 18px;
+  --grabbit-type-button: 15px;
+
+  /* Semantic light (default) — DesignTokens.Color */
+  color-scheme: light;
+  --etudes-bg: var(--grabbit-neutral-1);
+  --etudes-surface: var(--grabbit-neutral-0);
+  --etudes-sidebar: var(--grabbit-neutral-0);
+  --etudes-fg: #212121;
+  --etudes-muted: #4d4d4d;
+  --etudes-border: var(--grabbit-neutral-3);
+  --etudes-field: var(--grabbit-neutral-1);
+  --etudes-accent: var(--grabbit-blue-2);
+  --etudes-accent-fg: var(--grabbit-neutral-9);
+  --etudes-danger: var(--grabbit-tomato);
+  --etudes-radius: var(--grabbit-radius-md);
+  --etudes-radius-sm: var(--grabbit-radius-sm);
+  --etudes-radius-lg: var(--grabbit-radius-lg);
+  --etudes-font-sans: var(--grabbit-font-sans);
+  --etudes-font-mono: var(--grabbit-font-mono);
+  --etudes-font-display: var(--grabbit-font-sans);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --etudes-bg: var(--grabbit-neutral-9);
+    --etudes-surface: var(--grabbit-neutral-8);
+    --etudes-sidebar: var(--grabbit-neutral-8);
+    --etudes-fg: #dedede;
+    --etudes-muted: #b3b3b3;
+    --etudes-border: var(--grabbit-neutral-7);
+    --etudes-field: var(--grabbit-neutral-9);
+    --etudes-accent: var(--grabbit-blue-2);
+    --etudes-accent-fg: var(--grabbit-neutral-9);
+    --etudes-danger: var(--grabbit-tomato);
+  }
 }

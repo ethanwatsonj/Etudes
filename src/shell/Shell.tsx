@@ -21,7 +21,7 @@ export function Shell({ module, onNavigate, dataRoot, children }: ShellProps): R
     <div className="flex h-full bg-background text-foreground">
       <aside className="flex w-52 shrink-0 flex-col border-r border-border bg-secondary">
         <div className="app-drag flex h-12 items-end px-4 pb-2">
-          <span className="app-no-drag text-sm font-semibold tracking-tight">Etudes</span>
+          <span className="app-no-drag text-[15px] font-semibold tracking-tight">Etudes</span>
         </div>
         <nav className="flex flex-1 flex-col gap-1 p-2">
           {NAV.map((item) => (

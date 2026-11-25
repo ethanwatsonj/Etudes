@@ -13,10 +13,10 @@
   --muted-foreground: var(--etudes-muted);
   --accent: var(--etudes-sidebar);
   --accent-foreground: var(--etudes-fg);
-  --destructive: #b42318;
+  --destructive: var(--etudes-danger);
   --destructive-foreground: #ffffff;
   --border: var(--etudes-border);
   --input: var(--etudes-border);
-  --ring: var(--etudes-accent);
+  --ring: var(--grabbit-blue-3);
   --radius: var(--etudes-radius);
 }
