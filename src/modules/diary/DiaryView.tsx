@@ -28,7 +28,7 @@ import type {
 } from '@/types/diary-sessions'
 import { DayPickerPanel } from './DayPickerPanel'
 import { registerDiaryFlush } from './diary-flush'
-import { dayOfMonth, startOfMonth, weekdayShort } from './day-helpers'
+import { startOfMonth } from './day-helpers'
 import { SessionRunner } from './SessionRunner'
 
 function sessionKindIcon(kind: DiarySessionKind): LucideIcon {
@@ -164,18 +164,6 @@ export function DiaryView(): React.JSX.Element {
     exists: false
   })
   const entryDates = useMemo(() => new Set(items.map((item) => item.date)), [items])
-  const listItems = useMemo(() => {
-    if (entryDates.has(selected)) return items
-    // Day jump can land on a day with no file yet — keep it visible in the rail.
-    const placeholder: DiaryListItem = {
-      date: selected,
-      title: '',
-      path: '',
-      tags: [],
-      accomplishmentCount: 0
-    }
-    return [placeholder, ...items]
-  }, [items, selected, entryDates])
 
   latestDraft.current = {
     selected,
@@ -452,29 +440,30 @@ export function DiaryView(): React.JSX.Element {
   const done = accomplishments.filter((item) => isAccomplishmentDone(item))
   const saveHint = saving ? 'Saving…' : status
 
-  function listDayTitle(item: DiaryListItem): string {
-    if (isJunkDayTitle(item.title, item.date)) return formatDayLabel(item.date)
-    return item.title.trim()
-  }
-
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
-      <div
+      {/* Item-centric rail: date filter + Planned/Done for that day */}
+      <aside
         className={cn(
           'relative flex shrink-0 flex-col border-border bg-secondary/40',
-          'border-b md:h-full md:w-64 md:border-b-0 md:border-r'
+          'border-b md:h-full md:w-80 md:border-b-0 md:border-r'
         )}
       >
-        <div className="relative z-30 border-b border-border px-2 py-2 md:px-2.5 md:py-2.5">
-          <div className="flex h-8 items-center gap-0.5">
+        <div className="relative z-30 border-b border-border px-2.5 py-2.5">
+          <div className="flex h-9 items-center gap-0.5">
             <button
               type="button"
-              className="inline-flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium hover:bg-muted"
+              className="inline-flex h-9 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm font-medium hover:bg-muted"
               onClick={toggleCalendar}
               aria-expanded={calendarOpen}
               aria-label="Jump to date"
             >
               <span className="truncate">{formatDayLabelShort(selected)}</span>
+              {isToday ? (
+                <span className="shrink-0 text-[10px] font-normal uppercase tracking-wide text-muted-foreground">
+                  today
+                </span>
+              ) : null}
               <ChevronDown
                 className={cn(
                   'size-3.5 shrink-0 text-muted-foreground transition-transform',
@@ -486,7 +475,7 @@ export function DiaryView(): React.JSX.Element {
               type="button"
               size="sm"
               variant="ghost"
-              className={cn('h-8 w-8 shrink-0 cursor-pointer p-0', calendarOpen && 'bg-muted')}
+              className={cn('h-9 w-9 shrink-0 cursor-pointer p-0', calendarOpen && 'bg-muted')}
               aria-label="Open calendar"
               aria-pressed={calendarOpen}
               onClick={toggleCalendar}
@@ -503,7 +492,7 @@ export function DiaryView(): React.JSX.Element {
                 aria-label="Dismiss calendar"
                 onClick={() => setCalendarOpen(false)}
               />
-              <div className="absolute left-2 right-2 top-full z-50 mt-1.5 md:left-2.5 md:right-2.5">
+              <div className="absolute left-2 right-2 top-full z-50 mt-1.5">
                 <DayPickerPanel
                   selected={selected}
                   monthAnchor={monthAnchor}
@@ -516,59 +505,41 @@ export function DiaryView(): React.JSX.Element {
           ) : null}
         </div>
 
-        <ul className="flex gap-1 overflow-x-auto p-2 md:min-h-0 md:flex-1 md:flex-col md:overflow-auto">
-          {listItems.length === 0 ? (
-            <li className="px-2 py-3 text-sm leading-relaxed text-muted-foreground md:py-4 md:text-xs">
-              No days yet.
-            </li>
-          ) : (
-            listItems.map((item) => {
-              const itemIsToday = item.date === todayISODate()
-              return (
-                <li key={item.date} className="shrink-0 md:w-full">
-                  <button
-                    type="button"
-                    className={cn(
-                      'flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors md:w-full',
-                      'min-h-11 min-w-[10.5rem] md:min-h-0 md:min-w-0',
-                      selected === item.date ? 'bg-muted' : 'hover:bg-muted/50'
-                    )}
-                    onClick={() => void selectDay(item.date)}
-                  >
-                    <span
-                      className={cn(
-                        'flex size-10 shrink-0 flex-col items-center justify-center rounded-md border border-border bg-card tabular-nums',
-                        selected === item.date && 'border-foreground/25 bg-background',
-                        itemIsToday && selected !== item.date && 'ring-1 ring-border'
-                      )}
-                    >
-                      <span className="text-[9px] font-medium uppercase leading-none text-muted-foreground">
-                        {weekdayShort(item.date).slice(0, 3)}
-                      </span>
-                      <span className="mt-0.5 text-sm font-semibold leading-none">
-                        {dayOfMonth(item.date)}
-                      </span>
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{listDayTitle(item)}</span>
-                      <span className="mt-0.5 flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] text-muted-foreground">
-                          {item.date}
-                        </span>
-                        {item.accomplishmentCount > 0 ? (
-                          <span className="text-[11px] text-muted-foreground">
-                            {item.accomplishmentCount}
-                          </span>
-                        ) : null}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              )
-            })
-          )}
-        </ul>
-      </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto p-3 md:p-3.5">
+          <AccomplishmentSection
+            title="Planned"
+            items={planned}
+            draft={plannedDraft}
+            draftId={plannedInputId}
+            draftPlaceholder="Plan something…"
+            loading={loading}
+            compact
+            onDraftChange={setPlannedDraft}
+            onAdd={() => addItem('planned')}
+            onToggle={toggleAccomplishment}
+            onUpdate={updateAccomplishment}
+            onMove={(id, direction) => moveAccomplishment(id, direction, false)}
+            onRemove={removeAccomplishment}
+          />
+
+          <AccomplishmentSection
+            title="Done"
+            items={done}
+            draft={doneDraft}
+            draftId={doneInputId}
+            draftPlaceholder="Log something done…"
+            loading={loading}
+            doneList
+            compact
+            onDraftChange={setDoneDraft}
+            onAdd={() => addItem('done')}
+            onToggle={toggleAccomplishment}
+            onUpdate={updateAccomplishment}
+            onMove={(id, direction) => moveAccomplishment(id, direction, true)}
+            onRemove={removeAccomplishment}
+          />
+        </div>
+      </aside>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto p-4 md:p-6">
@@ -643,37 +614,6 @@ export function DiaryView(): React.JSX.Element {
             )}
           </section>
 
-          <AccomplishmentSection
-            title="Planned"
-            items={planned}
-            draft={plannedDraft}
-            draftId={plannedInputId}
-            draftPlaceholder="Plan something…"
-            loading={loading}
-            onDraftChange={setPlannedDraft}
-            onAdd={() => addItem('planned')}
-            onToggle={toggleAccomplishment}
-            onUpdate={updateAccomplishment}
-            onMove={(id, direction) => moveAccomplishment(id, direction, false)}
-            onRemove={removeAccomplishment}
-          />
-
-          <AccomplishmentSection
-            title="Done"
-            items={done}
-            draft={doneDraft}
-            draftId={doneInputId}
-            draftPlaceholder="Log something done…"
-            loading={loading}
-            doneList
-            onDraftChange={setDoneDraft}
-            onAdd={() => addItem('done')}
-            onToggle={toggleAccomplishment}
-            onUpdate={updateAccomplishment}
-            onMove={(id, direction) => moveAccomplishment(id, direction, true)}
-            onRemove={removeAccomplishment}
-          />
-
           <section className="flex min-h-0 flex-1 flex-col gap-2">
             <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Notes
@@ -712,6 +652,7 @@ interface AccomplishmentSectionProps {
   draftPlaceholder: string
   loading: boolean
   doneList?: boolean
+  compact?: boolean
   onDraftChange: (value: string) => void
   onAdd: () => void
   onToggle: (id: string) => void
@@ -728,6 +669,7 @@ function AccomplishmentSection({
   draftPlaceholder,
   loading,
   doneList = false,
+  compact = false,
   onDraftChange,
   onAdd,
   onToggle,
@@ -736,20 +678,18 @@ function AccomplishmentSection({
   onRemove
 }: AccomplishmentSectionProps): React.JSX.Element {
   return (
-    <section className="space-y-3">
+    <section className="space-y-2.5">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {title}
         </h2>
         {items.length > 0 ? (
-          <span className="font-mono text-xs text-muted-foreground md:text-[11px]">
-            {items.length}
-          </span>
+          <span className="font-mono text-[11px] text-muted-foreground">{items.length}</span>
         ) : null}
       </div>
 
       {items.length > 0 ? (
-        <ul className="space-y-1">
+        <ul className="space-y-0.5">
           {items.map((item, index) => {
             const canMoveUp = index > 0
             const canMoveDown = index < items.length - 1
@@ -779,7 +719,7 @@ function AccomplishmentSection({
                   value={item.text}
                   onChange={(e) => onUpdate(item.id, e.target.value)}
                   className={cn(
-                    'h-11 flex-1 border-0 bg-transparent px-0 text-base shadow-none focus-visible:ring-0 md:h-9 md:text-[13px]',
+                    'h-9 flex-1 border-0 bg-transparent px-0 text-[13px] shadow-none focus-visible:ring-0',
                     doneList && 'text-muted-foreground line-through decoration-foreground/25'
                   )}
                   disabled={loading}
@@ -794,7 +734,7 @@ function AccomplishmentSection({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="size-8 p-0 text-muted-foreground hover:text-foreground md:size-7"
+                    className="size-7 p-0 text-muted-foreground hover:text-foreground"
                     onClick={() => onMove(item.id, 'up')}
                     disabled={loading || !canMoveUp}
                     aria-label="Move up"
@@ -805,7 +745,7 @@ function AccomplishmentSection({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="size-8 p-0 text-muted-foreground hover:text-foreground md:size-7"
+                    className="size-7 p-0 text-muted-foreground hover:text-foreground"
                     onClick={() => onMove(item.id, 'down')}
                     disabled={loading || !canMoveDown}
                     aria-label="Move down"
@@ -816,7 +756,7 @@ function AccomplishmentSection({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="size-8 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive md:size-7"
+                    className="size-7 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     onClick={() => onRemove(item.id)}
                     disabled={loading}
                     aria-label="Delete"
@@ -830,7 +770,7 @@ function AccomplishmentSection({
         </ul>
       ) : null}
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className={cn('flex gap-2', compact ? 'flex-col' : 'flex-col sm:flex-row sm:items-center')}>
         <label htmlFor={draftId} className="sr-only">
           {draftPlaceholder}
         </label>
@@ -845,14 +785,14 @@ function AccomplishmentSection({
             }
           }}
           placeholder={draftPlaceholder}
-          className="h-11 text-base md:h-9 md:text-[13px]"
+          className="h-9 text-[13px]"
           disabled={loading}
         />
         <Button
           type="button"
           size="sm"
           variant="secondary"
-          className="min-h-11 w-full gap-1.5 sm:w-auto md:min-h-8"
+          className={cn('h-9 gap-1.5', compact ? 'w-full' : 'w-full sm:w-auto')}
           onClick={onAdd}
           disabled={loading || !draft.trim()}
         >
