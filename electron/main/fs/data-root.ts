@@ -1,0 +1,95 @@
+import { app, dialog, shell } from 'electron'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { homedir } from 'os'
+import { join } from 'path'
+import type { EtudesMeta, EtudesPrefs } from '../../../src/lib/ipc'
+
+const SCHEMA_VERSION = 1
+
+function prefsPath(): string {
+  return join(app.getPath('userData'), 'prefs.json')
+}
+
+function defaultSuggestedRoot(): string {
+  return join(homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', 'Etudes')
+}
+
+export function readPrefs(): EtudesPrefs {
+  try {
+    const raw = readFileSync(prefsPath(), 'utf8')
+    const parsed = JSON.parse(raw) as EtudesPrefs
+    return { dataRoot: parsed.dataRoot ?? null }
+  } catch {
+    return { dataRoot: null }
+  }
+}
+
+export function writePrefs(prefs: EtudesPrefs): EtudesPrefs {
+  mkdirSync(app.getPath('userData'), { recursive: true })
+  writeFileSync(prefsPath(), JSON.stringify(prefs, null, 2), 'utf8')
+  return prefs
+}
+
+export function setDataRoot(path: string): EtudesPrefs {
+  return writePrefs({ dataRoot: path })
+}
+
+export async function pickDataRoot(): Promise<string | null> {
+  const result = await dialog.showOpenDialog({
+    title: 'Choose Etudes data folder',
+    defaultPath: readPrefs().dataRoot ?? defaultSuggestedRoot(),
+    properties: ['openDirectory', 'createDirectory']
+  })
+  if (result.canceled || result.filePaths.length === 0) return null
+  return result.filePaths[0]
+}
+
+export function getSuggestedDataRoot(): string {
+  return defaultSuggestedRoot()
+}
+
+function metaPath(dataRoot: string): string {
+  return join(dataRoot, '.etudes', 'meta.json')
+}
+
+export function readMeta(dataRoot: string): EtudesMeta | null {
+  try {
+    return JSON.parse(readFileSync(metaPath(dataRoot), 'utf8')) as EtudesMeta
+  } catch {
+    return null
+  }
+}
+
+export function ensureSchema(dataRoot: string): EtudesMeta {
+  mkdirSync(join(dataRoot, '.etudes'), { recursive: true })
+  mkdirSync(join(dataRoot, 'diary', 'entries'), { recursive: true })
+  mkdirSync(join(dataRoot, 'calories', 'logs'), { recursive: true })
+
+  const now = new Date().toISOString()
+  const existing = readMeta(dataRoot)
+  const meta: EtudesMeta = existing
+    ? { ...existing, lastOpenedAt: now }
+    : {
+        schemaVersion: SCHEMA_VERSION,
+        app: 'Etudes',
+        createdAt: now,
+        lastOpenedAt: now
+      }
+
+  writeFileSync(metaPath(dataRoot), JSON.stringify(meta, null, 2), 'utf8')
+  return meta
+}
+
+export function requireDataRoot(): string {
+  const root = readPrefs().dataRoot
+  if (!root) throw new Error('Data root not set')
+  if (!existsSync(root)) throw new Error(`Data root missing: ${root}`)
+  return root
+}
+
+export async function openDataRootInFinder(): Promise<boolean> {
+  const root = readPrefs().dataRoot
+  if (!root || !existsSync(root)) return false
+  await shell.openPath(root)
+  return true
+}

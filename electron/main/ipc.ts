@@ -1,0 +1,67 @@
+import { ipcMain } from 'electron'
+import { IPC } from '../../src/lib/ipc'
+import type { CalorieQuickAdd } from '../../src/types/calories'
+import {
+  ensureSchema,
+  getSuggestedDataRoot,
+  openDataRootInFinder,
+  pickDataRoot,
+  readMeta,
+  readPrefs,
+  requireDataRoot,
+  setDataRoot
+} from './fs/data-root'
+import { getDiaryEntry, listDiaryEntries, upsertDiaryEntry } from './fs/diary-io'
+import { addCalorieEntry, deleteCalorieEntry, getCalorieDay } from './fs/calories-io'
+import { startWatching, stopWatching } from './fs/watcher'
+
+export function registerIpc(): void {
+  ipcMain.handle(IPC.prefsGet, () => readPrefs())
+
+  ipcMain.handle(IPC.prefsSetDataRoot, (_e, path: string) => {
+    const prefs = setDataRoot(path)
+    const meta = ensureSchema(path)
+    startWatching(path)
+    return { ...prefs, meta }
+  })
+
+  ipcMain.handle(IPC.pickDataRoot, async () => pickDataRoot())
+  ipcMain.handle(IPC.getSuggestedDataRoot, () => getSuggestedDataRoot())
+
+  ipcMain.handle(IPC.ensureDataRoot, () => {
+    try {
+      const dataRoot = requireDataRoot()
+      const meta = ensureSchema(dataRoot)
+      startWatching(dataRoot)
+      return { ok: true as const, dataRoot, meta }
+    } catch (err) {
+      stopWatching()
+      return {
+        ok: false as const,
+        reason: err instanceof Error ? err.message : 'Data root not ready'
+      }
+    }
+  })
+
+  ipcMain.handle(IPC.openDataRoot, () => openDataRootInFinder())
+
+  ipcMain.handle(IPC.getMeta, () => {
+    try {
+      return readMeta(requireDataRoot())
+    } catch {
+      return null
+    }
+  })
+
+  ipcMain.handle(IPC.diaryList, () => listDiaryEntries())
+  ipcMain.handle(IPC.diaryGet, (_e, date: string) => getDiaryEntry(date))
+  ipcMain.handle(IPC.diaryUpsert, (_e, date: string, title: string, body: string, tags?: string[]) =>
+    upsertDiaryEntry(date, title, body, tags ?? [])
+  )
+
+  ipcMain.handle(IPC.caloriesGetDay, (_e, date: string) => getCalorieDay(date))
+  ipcMain.handle(IPC.caloriesAdd, (_e, date: string, entry: CalorieQuickAdd) =>
+    addCalorieEntry(date, entry)
+  )
+  ipcMain.handle(IPC.caloriesDelete, (_e, date: string, id: string) => deleteCalorieEntry(date, id))
+}
