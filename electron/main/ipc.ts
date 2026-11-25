@@ -55,8 +55,8 @@ export function registerIpc(): void {
 
   ipcMain.handle(IPC.diaryList, () => listDiaryEntries())
   ipcMain.handle(IPC.diaryGet, (_e, date: string) => getDiaryEntry(date))
-  ipcMain.handle(IPC.diaryUpsert, (_e, date: string, title: string, body: string, tags?: string[]) =>
-    upsertDiaryEntry(date, title, body, tags ?? [])
+  ipcMain.handle(IPC.diaryUpsert, (_e, input: Parameters<typeof upsertDiaryEntry>[0]) =>
+    upsertDiaryEntry(input)
   )
 
   ipcMain.handle(IPC.caloriesGetDay, (_e, date: string) => getCalorieDay(date))

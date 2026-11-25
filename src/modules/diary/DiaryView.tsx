@@ -1,9 +1,24 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { todayISODate } from '@/lib/utils'
-import type { DiaryEntry, DiaryListItem } from '@/types/diary'
+import { cn, todayISODate } from '@/lib/utils'
+import type { DiaryAccomplishment, DiaryEntry, DiaryListItem } from '@/types/diary'
+
+function formatDayLabel(date: string): string {
+  const [y, m, d] = date.split('-').map(Number)
+  if (!y || !m || !d) return date
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  }).format(new Date(y, m - 1, d))
+}
+
+function newAccomplishmentId(): string {
+  return `a_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
+}
 
 export function DiaryView(): React.JSX.Element {
   const [items, setItems] = useState<DiaryListItem[]>([])
@@ -11,21 +26,42 @@ export function DiaryView(): React.JSX.Element {
   const [entry, setEntry] = useState<DiaryEntry | null>(null)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
+  const [accomplishments, setAccomplishments] = useState<DiaryAccomplishment[]>([])
+  const [draft, setDraft] = useState('')
   const [saving, setSaving] = useState(false)
+  const [dirty, setDirty] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const draftInputId = useId()
+  const skipWatcherReload = useRef(false)
 
   const refreshList = useCallback(async () => {
     const list = await window.etudes.diaryList()
     setItems(list)
   }, [])
 
-  const loadEntry = useCallback(async (date: string) => {
-    const found = await window.etudes.diaryGet(date)
+  const applyEntry = useCallback((found: DiaryEntry | null, date: string) => {
     setEntry(found)
-    setTitle(found?.frontmatter.title ?? '')
+    setTitle(found?.frontmatter.title ?? (date === todayISODate() ? 'Today' : ''))
     setBody(found?.body ?? '')
+    setAccomplishments(found?.frontmatter.accomplishments ?? [])
+    setDraft('')
+    setDirty(false)
     setStatus(null)
   }, [])
+
+  const loadEntry = useCallback(
+    async (date: string) => {
+      setLoading(true)
+      try {
+        const found = await window.etudes.diaryGet(date)
+        applyEntry(found, date)
+      } finally {
+        setLoading(false)
+      }
+    },
+    [applyEntry]
+  )
 
   useEffect(() => {
     void refreshList()
@@ -34,62 +70,131 @@ export function DiaryView(): React.JSX.Element {
 
   useEffect(() => {
     return window.etudes.onDataChanged((payload) => {
-      if (payload.kind === 'diary') {
-        void refreshList()
-        void loadEntry(selected)
+      if (payload.kind !== 'diary') return
+      void refreshList()
+      if (skipWatcherReload.current) {
+        skipWatcherReload.current = false
+        return
       }
+      if (!dirty) void loadEntry(selected)
     })
-  }, [refreshList, loadEntry, selected])
+  }, [refreshList, loadEntry, selected, dirty])
 
-  async function openToday(): Promise<void> {
+  function markDirty(): void {
+    setDirty(true)
+    setStatus(null)
+  }
+
+  async function ensureToday(): Promise<void> {
     const today = todayISODate()
     setSelected(today)
     const existing = await window.etudes.diaryGet(today)
-    if (!existing) {
-      const created = await window.etudes.diaryUpsert(today, 'Today', '')
-      setEntry(created)
-      setTitle(created.frontmatter.title)
-      setBody(created.body)
+    if (existing) {
+      applyEntry(existing, today)
       await refreshList()
+      return
     }
+    skipWatcherReload.current = true
+    const created = await window.etudes.diaryUpsert({
+      date: today,
+      title: 'Today',
+      body: '',
+      accomplishments: []
+    })
+    applyEntry(created, today)
+    setStatus('Created today')
+    await refreshList()
   }
 
-  async function save(): Promise<void> {
+  function addAccomplishment(): void {
+    const text = draft.trim()
+    if (!text) return
+    setAccomplishments((prev) => [...prev, { id: newAccomplishmentId(), text }])
+    setDraft('')
+    markDirty()
+  }
+
+  function updateAccomplishment(id: string, text: string): void {
+    setAccomplishments((prev) => prev.map((item) => (item.id === id ? { ...item, text } : item)))
+    markDirty()
+  }
+
+  function removeAccomplishment(id: string): void {
+    setAccomplishments((prev) => prev.filter((item) => item.id !== id))
+    markDirty()
+  }
+
+  const save = useCallback(async (): Promise<void> => {
+    const cleaned = accomplishments
+      .map((item) => ({ ...item, text: item.text.trim() }))
+      .filter((item) => item.text.length > 0)
+
     setSaving(true)
     try {
-      const saved = await window.etudes.diaryUpsert(selected, title, body, entry?.frontmatter.tags ?? [])
-      setEntry(saved)
+      skipWatcherReload.current = true
+      const saved = await window.etudes.diaryUpsert({
+        date: selected,
+        title,
+        body,
+        tags: entry?.frontmatter.tags ?? [],
+        accomplishments: cleaned
+      })
+      applyEntry(saved, selected)
       setStatus('Saved')
       await refreshList()
     } finally {
       setSaving(false)
     }
-  }
+  }, [accomplishments, applyEntry, body, entry?.frontmatter.tags, refreshList, selected, title])
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent): void {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault()
+        void save()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [save])
+
+  const isToday = selected === todayISODate()
+  const hasEntry = entry !== null
 
   return (
     <div className="flex h-full min-h-0">
-      <div className="flex w-56 shrink-0 flex-col border-r border-border">
-        <div className="flex items-center justify-between gap-2 border-b border-border p-3">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Entries</p>
-          <Button size="sm" variant="secondary" onClick={() => void openToday()}>
+      <div className="flex w-60 shrink-0 flex-col border-r border-border bg-secondary/40">
+        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-3">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Days</p>
+          <Button size="sm" variant="secondary" onClick={() => void ensureToday()}>
             Today
           </Button>
         </div>
         <ul className="flex-1 overflow-auto p-2">
           {items.length === 0 ? (
-            <li className="px-2 py-3 text-xs text-muted-foreground">No entries yet.</li>
+            <li className="px-2 py-4 text-xs leading-relaxed text-muted-foreground">
+              No days yet. Start with Today.
+            </li>
           ) : (
             items.map((item) => (
               <li key={item.date}>
                 <button
                   type="button"
-                  className={`w-full rounded-md px-2 py-2 text-left text-sm ${
-                    selected === item.date ? 'bg-secondary' : 'hover:bg-secondary/70'
-                  }`}
+                  className={cn(
+                    'w-full rounded-md px-2.5 py-2 text-left transition-colors',
+                    selected === item.date ? 'bg-card shadow-sm' : 'hover:bg-card/70'
+                  )}
                   onClick={() => setSelected(item.date)}
                 >
-                  <span className="block font-medium">{item.title}</span>
-                  <span className="block font-mono text-[11px] text-muted-foreground">{item.date}</span>
+                  <span className="block truncate text-sm font-medium">{item.title}</span>
+                  <span className="mt-0.5 flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] text-muted-foreground">{item.date}</span>
+                    {item.accomplishmentCount > 0 ? (
+                      <span className="text-[11px] text-muted-foreground">
+                        {item.accomplishmentCount}
+                      </span>
+                    ) : null}
+                  </span>
                 </button>
               </li>
             ))
@@ -97,28 +202,121 @@ export function DiaryView(): React.JSX.Element {
         </ul>
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-3 p-6">
-        <div className="flex items-center justify-between gap-3">
-          <p className="font-mono text-xs text-muted-foreground">{selected}</p>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-center justify-between gap-3 border-b border-border px-6 py-3">
+          <div>
+            <p className="text-sm font-medium">{formatDayLabel(selected)}</p>
+            <p className="font-mono text-[11px] text-muted-foreground">
+              {selected}
+              {isToday ? ' · today' : ''}
+              {!hasEntry && !loading ? ' · new' : ''}
+            </p>
+          </div>
           <div className="flex items-center gap-2">
             {status ? <span className="text-xs text-muted-foreground">{status}</span> : null}
-            <Button size="sm" disabled={saving} onClick={() => void save()}>
-              Save
+            {dirty ? <span className="text-xs text-muted-foreground">Unsaved</span> : null}
+            <Button size="sm" disabled={saving || loading} onClick={() => void save()}>
+              {saving ? 'Saving…' : hasEntry ? 'Save' : 'Create'}
             </Button>
           </div>
         </div>
-        <Input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Title"
-          className="text-base font-medium"
-        />
-        <Textarea
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          placeholder="What did you accomplish?"
-          className="min-h-[320px] flex-1 font-normal leading-relaxed"
-        />
+
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto p-6">
+          <Input
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value)
+              markDirty()
+            }}
+            placeholder="Day title"
+            className="h-11 border-0 bg-transparent px-0 text-xl font-semibold shadow-none focus-visible:ring-0"
+            disabled={loading}
+          />
+
+          <section className="space-y-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Accomplishments
+              </h2>
+              <span className="text-[11px] text-muted-foreground">
+                {accomplishments.length === 0
+                  ? 'None yet'
+                  : `${accomplishments.length} item${accomplishments.length === 1 ? '' : 's'}`}
+              </span>
+            </div>
+
+            <ul className="space-y-2">
+              {accomplishments.map((item, index) => (
+                <li key={item.id} className="flex items-start gap-2">
+                  <span className="mt-2 w-5 shrink-0 text-right font-mono text-[11px] text-muted-foreground">
+                    {index + 1}
+                  </span>
+                  <Input
+                    value={item.text}
+                    onChange={(e) => updateAccomplishment(item.id, e.target.value)}
+                    className="flex-1"
+                    disabled={loading}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="shrink-0 text-muted-foreground"
+                    onClick={() => removeAccomplishment(item.id)}
+                    disabled={loading}
+                    aria-label="Remove accomplishment"
+                  >
+                    Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+
+            <div className="flex items-center gap-2">
+              <label htmlFor={draftInputId} className="sr-only">
+                Add accomplishment
+              </label>
+              <Input
+                id={draftInputId}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    addAccomplishment()
+                  }
+                }}
+                placeholder="Add an accomplishment…"
+                disabled={loading}
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={addAccomplishment}
+                disabled={loading || !draft.trim()}
+              >
+                Add
+              </Button>
+            </div>
+          </section>
+
+          <section className="flex min-h-0 flex-1 flex-col gap-2">
+            <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Notes
+            </h2>
+            <Textarea
+              value={body}
+              onChange={(e) => {
+                setBody(e.target.value)
+                markDirty()
+              }}
+              placeholder="Optional notes for the day…"
+              className="min-h-[200px] flex-1 resize-none leading-relaxed"
+              disabled={loading}
+            />
+          </section>
+        </div>
       </div>
     </div>
   )
