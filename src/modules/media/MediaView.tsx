@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
   ChevronRight,
   Cloud,
   CloudOff,
@@ -34,11 +36,26 @@ const FILTERS: { id: MediaFilter; label: string }[] = [
   { id: 'video', label: 'Videos' }
 ]
 
+/** Name A–Z, or file size (largest/smallest first). Folders always lead. */
+type MediaSort = 'name' | 'size-desc' | 'size-asc'
+
 interface MillerColumn {
   path: string
   entries: MediaEntry[]
   /** Selected entry path within this column (folder or file). */
   selected: string | null
+}
+
+function compareMediaEntries(a: MediaEntry, b: MediaEntry, sort: MediaSort): number {
+  if (a.kind === 'folder' && b.kind !== 'folder') return -1
+  if (a.kind !== 'folder' && b.kind === 'folder') return 1
+  if (sort === 'size-desc' && a.size !== b.size) return b.size - a.size
+  if (sort === 'size-asc' && a.size !== b.size) return a.size - b.size
+  return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+}
+
+function sortMediaEntries(entries: MediaEntry[], sort: MediaSort): MediaEntry[] {
+  return [...entries].sort((a, b) => compareMediaEntries(a, b, sort))
 }
 
 function formatBytes(size: number): string {
@@ -496,6 +513,7 @@ export function MediaView(): React.JSX.Element {
   const [filter, setFilter] = useState<MediaFilter>('all')
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [sort, setSort] = useState<MediaSort>('size-desc')
   const [columns, setColumns] = useState<MillerColumn[]>([{ path: '', entries: [], selected: null }])
   const [flatEntries, setFlatEntries] = useState<MediaEntry[]>([])
   const [flatSelected, setFlatSelected] = useState<string | null>(null)
@@ -507,6 +525,16 @@ export function MediaView(): React.JSX.Element {
 
   const flatMode = filter !== 'all'
   const filterLabel = FILTERS.find((f) => f.id === filter)?.label ?? 'Media'
+
+  const sortedFlatEntries = useMemo(
+    () => sortMediaEntries(flatEntries, sort),
+    [flatEntries, sort]
+  )
+
+  const sortedColumns = useMemo(
+    () => columns.map((col) => ({ ...col, entries: sortMediaEntries(col.entries, sort) })),
+    [columns, sort]
+  )
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedQuery(query.trim()), 120)
@@ -680,6 +708,51 @@ export function MediaView(): React.JSX.Element {
           ))}
         </div>
 
+        <div className="flex items-center gap-1" role="group" aria-label="Sort">
+          <button
+            type="button"
+            aria-pressed={sort === 'name'}
+            className={cn(
+              'h-8 cursor-pointer rounded-md px-2.5 text-[13px] transition-colors',
+              sort === 'name'
+                ? 'bg-muted font-medium text-foreground'
+                : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+            )}
+            onClick={() => setSort('name')}
+          >
+            Name
+          </button>
+          <button
+            type="button"
+            aria-pressed={sort === 'size-desc' || sort === 'size-asc'}
+            title={
+              sort === 'size-asc'
+                ? 'Size: smallest first (click for largest)'
+                : 'Size: largest first (click for smallest)'
+            }
+            className={cn(
+              'inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2.5 text-[13px] transition-colors',
+              sort === 'size-desc' || sort === 'size-asc'
+                ? 'bg-muted font-medium text-foreground'
+                : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+            )}
+            onClick={() =>
+              setSort((prev) => {
+                if (prev === 'size-desc') return 'size-asc'
+                if (prev === 'size-asc') return 'size-desc'
+                return 'size-desc'
+              })
+            }
+          >
+            {sort === 'size-asc' ? (
+              <ArrowUpNarrowWide className="size-3.5" strokeWidth={1.75} aria-hidden />
+            ) : (
+              <ArrowDownWideNarrow className="size-3.5" strokeWidth={1.75} aria-hidden />
+            )}
+            Size
+          </button>
+        </div>
+
         {electron ? (
           <Button
             type="button"
@@ -711,15 +784,15 @@ export function MediaView(): React.JSX.Element {
             >
               <div className="shrink-0 truncate border-b border-border/50 px-3 py-2 text-[11px] font-medium text-muted-foreground">
                 {filterLabel}
-                {!loading && flatEntries.length > 0 ? ` · ${flatEntries.length}` : ''}
+                {!loading && sortedFlatEntries.length > 0 ? ` · ${sortedFlatEntries.length}` : ''}
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label={filterLabel}>
-                {loading && flatEntries.length === 0 ? (
+                {loading && sortedFlatEntries.length === 0 ? (
                   <p className="px-3 py-4 text-[13px] text-muted-foreground">Loading…</p>
-                ) : flatEntries.length === 0 ? (
+                ) : sortedFlatEntries.length === 0 ? (
                   <p className="px-3 py-4 text-[13px] text-muted-foreground">No matches</p>
                 ) : (
-                  flatEntries.map((entry) => {
+                  sortedFlatEntries.map((entry) => {
                     const active = flatSelected === entry.path
                     const folder = parentFolderLabel(entry.path)
                     return (
@@ -746,6 +819,9 @@ export function MediaView(): React.JSX.Element {
                             </span>
                           ) : null}
                         </span>
+                        <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+                          {formatBytes(entry.size)}
+                        </span>
                       </button>
                     )
                   })
@@ -759,7 +835,7 @@ export function MediaView(): React.JSX.Element {
               role="navigation"
               aria-label="Folders"
             >
-              {columns.map((col, columnIndex) => (
+              {sortedColumns.map((col, columnIndex) => (
                 <div
                   key={`${col.path || 'root'}-${columnIndex}`}
                   className={cn(
@@ -771,7 +847,7 @@ export function MediaView(): React.JSX.Element {
                     {columnIndex === 0 ? 'iCloud Drive' : col.path.split('/').pop()}
                   </div>
                   <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label="Column">
-                    {loading && columnIndex === columns.length - 1 && col.entries.length === 0 ? (
+                    {loading && columnIndex === sortedColumns.length - 1 && col.entries.length === 0 ? (
                       <p className="px-3 py-4 text-[13px] text-muted-foreground">Loading…</p>
                     ) : col.entries.length === 0 ? (
                       <p className="px-3 py-4 text-[13px] text-muted-foreground">Empty</p>
@@ -806,6 +882,10 @@ export function MediaView(): React.JSX.Element {
                                 strokeWidth={1.75}
                                 aria-hidden
                               />
+                            ) : sort !== 'name' ? (
+                              <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+                                {formatBytes(entry.size)}
+                              </span>
                             ) : null}
                           </button>
                         )
