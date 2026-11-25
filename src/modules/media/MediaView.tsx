@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   ChevronRight,
   Cloud,
@@ -9,7 +9,11 @@ import {
   FolderOpen,
   HardDrive,
   Image as ImageIcon,
-  Search
+  Pause,
+  Play,
+  Repeat,
+  Search,
+  Square
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,6 +33,13 @@ const FILTERS: { id: MediaFilter; label: string }[] = [
   { id: 'audio', label: 'Music' },
   { id: 'video', label: 'Videos' }
 ]
+
+interface MillerColumn {
+  path: string
+  entries: MediaEntry[]
+  /** Selected entry path within this column (folder or file). */
+  selected: string | null
+}
 
 function formatBytes(size: number): string {
   if (size <= 0) return '—'
@@ -75,150 +86,349 @@ function CloudBadge({ cloud }: { cloud: CloudPresence }): React.JSX.Element | nu
   )
 }
 
+function AudioPreview({
+  url,
+  name
+}: {
+  url: string
+  name: string
+}): React.JSX.Element {
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const [loop, setLoop] = useState(false)
+  const loopToggleId = useId()
+
+  useEffect(() => {
+    setPlaying(false)
+    setLoop(false)
+    const el = audioRef.current
+    if (el) {
+      el.pause()
+      el.currentTime = 0
+      el.loop = false
+    }
+  }, [url])
+
+  useEffect(() => {
+    const el = audioRef.current
+    if (!el) return
+    el.loop = loop
+  }, [loop])
+
+  const play = (): void => {
+    const el = audioRef.current
+    if (!el) return
+    void el.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
+  }
+
+  const pause = (): void => {
+    const el = audioRef.current
+    if (!el) return
+    el.pause()
+    setPlaying(false)
+  }
+
+  const stop = (): void => {
+    const el = audioRef.current
+    if (!el) return
+    el.pause()
+    el.currentTime = 0
+    setPlaying(false)
+  }
+
+  return (
+    <div className="flex flex-col gap-4 rounded-xl bg-muted/25 px-4 py-5">
+      <div className="flex items-center gap-3">
+        <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-background/80 ring-1 ring-border/60">
+          <FileAudio className="size-6 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium" title={name}>
+            {name}
+          </p>
+          <p className="text-[11px] text-muted-foreground">Audio</p>
+        </div>
+      </div>
+
+      <audio
+        ref={audioRef}
+        src={url}
+        preload="metadata"
+        className="hidden"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => {
+          if (!loop) setPlaying(false)
+        }}
+      />
+
+      <div className="flex flex-wrap items-center gap-2">
+        {playing ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="h-9 cursor-pointer gap-1.5 rounded-lg px-3"
+            onClick={pause}
+            aria-label="Pause"
+          >
+            <Pause className="size-3.5" strokeWidth={2} aria-hidden />
+            Pause
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            className="h-9 cursor-pointer gap-1.5 rounded-lg px-3"
+            onClick={play}
+            aria-label="Play"
+          >
+            <Play className="size-3.5" strokeWidth={2} aria-hidden />
+            Play
+          </Button>
+        )}
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-9 cursor-pointer gap-1.5 rounded-lg px-3"
+          onClick={stop}
+          aria-label="Stop"
+        >
+          <Square className="size-3" strokeWidth={2} aria-hidden />
+          Stop
+        </Button>
+        <button
+          type="button"
+          id={loopToggleId}
+          aria-pressed={loop}
+          aria-label="Loop"
+          className={cn(
+            'inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-sm transition-colors',
+            loop
+              ? 'bg-[#8ECCFA]/25 font-medium text-foreground'
+              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+          )}
+          onClick={() => setLoop((v) => !v)}
+        >
+          <Repeat className="size-3.5" strokeWidth={2} aria-hidden />
+          Loop
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function PreviewPane({
   item,
   ensuring,
   ensureError,
-  onEnsure
+  onEnsure,
+  onOpenFolder
 }: {
-  item: MediaEntry
+  item: MediaEntry | null
   ensuring: boolean
   ensureError: string | null
   onEnsure: () => void
+  onOpenFolder: (path: string) => void
 }): React.JSX.Element {
+  if (!item) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
+        <p className="text-sm text-muted-foreground">Select a file to preview</p>
+      </div>
+    )
+  }
+
   if (item.kind === 'folder') {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border bg-muted/20 px-6 py-10 text-center">
-        <FolderOpen className="size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden />
-        <p className="text-sm text-muted-foreground">Open folder to browse</p>
+      <div className="flex h-full flex-col justify-between gap-4 p-4">
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border/80 px-6 py-10 text-center">
+          <FolderOpen className="size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+          <p className="text-sm font-medium">{item.name}</p>
+          <p className="text-[13px] text-muted-foreground">Folder</p>
+        </div>
+        <Button
+          type="button"
+          className="h-9 w-full cursor-pointer rounded-lg"
+          onClick={() => onOpenFolder(item.path)}
+        >
+          Open
+        </Button>
       </div>
     )
   }
 
   if (item.cloud === 'cloud' && !item.url) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border bg-muted/20 px-6 py-10 text-center">
-        <Cloud className="size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden />
-        <p className="text-sm text-muted-foreground">Cloud only — download to preview</p>
-        <Button className="min-h-11 md:min-h-10" onClick={onEnsure} disabled={ensuring}>
+      <div className="flex h-full flex-col justify-between gap-4 p-4">
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border/80 px-6 py-10 text-center">
+          <Cloud className="size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+          <p className="text-sm text-muted-foreground">Cloud only — download to preview</p>
+          {ensureError ? <p className="text-sm text-destructive">{ensureError}</p> : null}
+        </div>
+        <Button
+          type="button"
+          className="h-9 w-full cursor-pointer rounded-lg"
+          onClick={onEnsure}
+          disabled={ensuring}
+        >
           {ensuring ? 'Downloading…' : 'Download & preview'}
         </Button>
-        {ensureError ? <p className="text-sm text-destructive">{ensureError}</p> : null}
       </div>
-    )
-  }
-
-  if (item.kind === 'image' && item.url) {
-    return (
-      <img
-        src={item.url}
-        alt={item.name}
-        className="max-h-[min(52vh,420px)] w-full rounded-md bg-muted/30 object-contain"
-      />
-    )
-  }
-  if (item.kind === 'audio' && item.url) {
-    return (
-      <div className="flex flex-col items-center gap-4 rounded-md border border-border bg-card p-6">
-        <KindGlyph kind="audio" className="size-10" />
-        <audio controls src={item.url} className="w-full max-w-md" />
-      </div>
-    )
-  }
-  if (item.kind === 'video' && item.url) {
-    return (
-      <video
-        controls
-        src={item.url}
-        className="max-h-[min(52vh,420px)] w-full rounded-md bg-black"
-      />
     )
   }
 
   return (
-    <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border bg-muted/20 px-6 py-10 text-center">
-      <KindGlyph kind={item.kind} className="size-10" />
-      <p className="text-sm text-muted-foreground">Preview unavailable</p>
-      {ensureError ? <p className="text-sm text-destructive">{ensureError}</p> : null}
+    <div className="flex h-full min-h-0 flex-col gap-4 overflow-auto p-4">
+      {item.kind === 'image' && item.url ? (
+        <img
+          src={item.url}
+          alt={item.name}
+          className="max-h-[min(48vh,380px)] w-full rounded-xl bg-muted/30 object-contain"
+        />
+      ) : null}
+      {item.kind === 'audio' && item.url ? <AudioPreview url={item.url} name={item.name} /> : null}
+      {item.kind === 'video' && item.url ? (
+        <video
+          controls
+          src={item.url}
+          className="max-h-[min(48vh,380px)] w-full rounded-xl bg-black"
+        />
+      ) : null}
+      {!item.url ? (
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border/80 px-6 py-10 text-center">
+          <KindGlyph kind={item.kind} className="size-10" />
+          <p className="text-sm text-muted-foreground">Preview unavailable</p>
+          {ensureError ? <p className="text-sm text-destructive">{ensureError}</p> : null}
+        </div>
+      ) : null}
+
+      <div className="mt-auto space-y-1.5 border-t border-border/60 pt-3">
+        <p className="truncate text-sm font-medium" title={item.name}>
+          {item.name}
+        </p>
+        <p className="break-all font-mono text-[11px] text-muted-foreground">{item.path}</p>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <CloudBadge cloud={item.cloud} />
+          <span>
+            {item.kind} · {formatBytes(item.size)}
+          </span>
+        </div>
+      </div>
     </div>
   )
+}
+
+async function loadColumn(
+  path: string,
+  filter: MediaFilter,
+  query: string
+): Promise<{ path: string; entries: MediaEntry[]; root: string; breadcrumbs: MediaBrowseResult['breadcrumbs'] }> {
+  const result = await window.etudes.mediaBrowse({ path, filter, query })
+  return {
+    path: result.relativePath,
+    entries: result.entries,
+    root: result.root,
+    breadcrumbs: result.breadcrumbs
+  }
 }
 
 export function MediaView(): React.JSX.Element {
   const electron = isElectron()
   const searchRef = useRef<HTMLInputElement>(null)
-  const listRef = useRef<HTMLDivElement>(null)
+  const millerRef = useRef<HTMLDivElement>(null)
 
   const [filter, setFilter] = useState<MediaFilter>('all')
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
-  const [relativePath, setRelativePath] = useState('')
-  const [browse, setBrowse] = useState<MediaBrowseResult | null>(null)
-  const [selectedPath, setSelectedPath] = useState<string | null>(null)
+  const [columns, setColumns] = useState<MillerColumn[]>([{ path: '', entries: [], selected: null }])
+  const [rootLabel, setRootLabel] = useState('iCloud Drive')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [ensuring, setEnsuring] = useState(false)
   const [ensureError, setEnsureError] = useState<string | null>(null)
-  const [focusIndex, setFocusIndex] = useState(0)
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedQuery(query.trim()), 120)
     return () => window.clearTimeout(t)
   }, [query])
 
-  const refresh = useCallback(async () => {
+  const refreshRoot = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const result = await window.etudes.mediaBrowse({
-        path: relativePath,
-        filter,
-        query: debouncedQuery
-      })
-      setBrowse(result)
-      setSelectedPath((prev) => {
-        if (prev && result.entries.some((e) => e.path === prev)) return prev
-        return result.entries[0]?.path ?? null
-      })
-      setFocusIndex(0)
+      const first = await loadColumn('', filter, debouncedQuery)
+      setRootLabel(first.root)
+      // Filter / query resets the Miller stack to root (Finder-like).
+      setColumns([{ path: '', entries: first.entries, selected: null }])
     } catch (err) {
-      setBrowse(null)
+      setColumns([{ path: '', entries: [], selected: null }])
       setError(err instanceof Error ? err.message : 'Could not browse')
     } finally {
       setLoading(false)
     }
-  }, [relativePath, filter, debouncedQuery])
+  }, [filter, debouncedQuery])
 
   useEffect(() => {
-    void refresh()
-  }, [refresh])
+    void refreshRoot()
+  }, [refreshRoot])
 
-  const entries = browse?.entries ?? []
-  const selected = useMemo(
-    () => entries.find((item) => item.path === selectedPath) ?? null,
-    [entries, selectedPath]
-  )
+  const selectedEntry = useMemo((): MediaEntry | null => {
+    for (let i = columns.length - 1; i >= 0; i--) {
+      const col = columns[i]
+      if (!col?.selected) continue
+      const found = col.entries.find((e) => e.path === col.selected)
+      if (found) return found
+    }
+    return null
+  }, [columns])
 
   useEffect(() => {
     setEnsureError(null)
-  }, [selectedPath])
+  }, [selectedEntry?.path])
 
-  const openFolder = (path: string): void => {
-    setRelativePath(path)
-    setQuery('')
-    setSelectedPath(null)
+  useEffect(() => {
+    const el = millerRef.current
+    if (!el) return
+    el.scrollTo({ left: el.scrollWidth, behavior: 'smooth' })
+  }, [columns.length])
+
+  const openFolderInColumn = async (columnIndex: number, folder: MediaEntry): Promise<void> => {
+    if (folder.kind !== 'folder') return
+    setLoading(true)
+    setError(null)
+    try {
+      const next = await loadColumn(folder.path, filter, debouncedQuery)
+      setColumns((prev) => {
+        const head = prev.slice(0, columnIndex + 1).map((col, i) =>
+          i === columnIndex ? { ...col, selected: folder.path } : col
+        )
+        return [...head, { path: next.path, entries: next.entries, selected: null }]
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open folder')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  const goUp = (): void => {
-    if (!relativePath) return
-    const parts = relativePath.split('/')
-    parts.pop()
-    openFolder(parts.join('/'))
+  const selectInColumn = (columnIndex: number, entry: MediaEntry): void => {
+    if (entry.kind === 'folder') {
+      void openFolderInColumn(columnIndex, entry)
+      return
+    }
+    setColumns((prev) =>
+      prev.slice(0, columnIndex + 1).map((col, i) =>
+        i === columnIndex ? { ...col, selected: entry.path } : col
+      )
+    )
+    if (entry.cloud === 'cloud' && !entry.url) {
+      void ensurePath(entry.path)
+    }
   }
 
   const ensurePath = async (path: string): Promise<void> => {
-    const entry = entries.find((e) => e.path === path)
-    if (!entry || entry.kind === 'folder') return
     setEnsuring(true)
     setEnsureError(null)
     try {
@@ -227,17 +437,16 @@ export function MediaView(): React.JSX.Element {
         setEnsureError(result.reason ?? 'Download failed')
         return
       }
-      setBrowse((prev) => {
-        if (!prev) return prev
-        return {
-          ...prev,
-          entries: prev.entries.map((row) =>
+      setColumns((prev) =>
+        prev.map((col) => ({
+          ...col,
+          entries: col.entries.map((row) =>
             row.path === path
               ? { ...row, cloud: result.cloud, url: result.url ?? row.url }
               : row
           )
-        }
-      })
+        }))
+      )
     } catch (err) {
       setEnsureError(err instanceof Error ? err.message : 'Download failed')
     } finally {
@@ -245,317 +454,165 @@ export function MediaView(): React.JSX.Element {
     }
   }
 
-  const activateEntry = (entry: MediaEntry): void => {
-    if (entry.kind === 'folder') {
-      openFolder(entry.path)
-      return
-    }
-    setSelectedPath(entry.path)
-    if (entry.cloud === 'cloud' && !entry.url) {
-      void ensurePath(entry.path)
-    }
-  }
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      const target = event.target as HTMLElement | null
-      const typing =
-        target?.tagName === 'INPUT' ||
-        target?.tagName === 'TEXTAREA' ||
-        target?.isContentEditable
-
-      if (event.key === '/' && !typing) {
-        event.preventDefault()
-        searchRef.current?.focus()
-        searchRef.current?.select()
-        return
-      }
-
-      if (event.key === 'Escape') {
-        if (query) {
-          setQuery('')
-          return
-        }
-        if (document.activeElement === searchRef.current) {
-          searchRef.current?.blur()
-          return
-        }
-        goUp()
-        return
-      }
-
-      if (typing && event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Enter') {
-        return
-      }
-
-      if (event.key === 'Backspace' && !typing && relativePath) {
-        event.preventDefault()
-        goUp()
-        return
-      }
-
-      if (entries.length === 0) return
-
-      if (event.key === 'ArrowDown') {
-        event.preventDefault()
-        setFocusIndex((i) => {
-          const next = Math.min(i + 1, entries.length - 1)
-          setSelectedPath(entries[next]?.path ?? null)
-          return next
-        })
-        return
-      }
-      if (event.key === 'ArrowUp') {
-        event.preventDefault()
-        setFocusIndex((i) => {
-          const next = Math.max(i - 1, 0)
-          setSelectedPath(entries[next]?.path ?? null)
-          return next
-        })
-        return
-      }
-      if (event.key === 'Enter') {
-        const entry = entries[focusIndex]
-        if (!entry) return
-        event.preventDefault()
-        if (entry.kind === 'folder') openFolder(entry.path)
-        else setSelectedPath(entry.path)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-    // goUp/openFolder are stable enough via relativePath; avoid stale entries
-  }, [entries, focusIndex, query, relativePath])
-
-  useEffect(() => {
-    const el = listRef.current?.querySelector<HTMLElement>(`[data-index="${focusIndex}"]`)
-    el?.scrollIntoView({ block: 'nearest' })
-  }, [focusIndex])
+  const revealTarget = selectedEntry?.path || columns[columns.length - 1]?.path || ''
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 md:gap-5 md:p-8">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="text-xl font-semibold tracking-tight">Media</h2>
+    <div className="flex h-full min-h-0 flex-col bg-background">
+      {/* Finder-like toolbar */}
+      <header className="flex shrink-0 flex-col gap-3 border-b border-border px-4 py-3 md:flex-row md:items-center md:gap-4 md:px-5">
+        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+          <p className="shrink-0 truncate text-sm font-semibold tracking-tight" title={rootLabel}>
+            Media
+          </p>
+          <div className="relative min-w-0 flex-1 sm:max-w-xs">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+              strokeWidth={1.75}
+              aria-hidden
+            />
+            <Input
+              ref={searchRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter by name…"
+              className="h-9 border-border/70 bg-muted/30 pl-8 text-[13px] shadow-none"
+              aria-label="Filter files"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Media type">
+          {FILTERS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === item.id}
+              className={cn(
+                'h-8 cursor-pointer rounded-md px-2.5 text-[13px] transition-colors',
+                filter === item.id
+                  ? 'bg-muted font-medium text-foreground'
+                  : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+              )}
+              onClick={() => setFilter(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
         {electron ? (
           <Button
-            variant="outline"
-            className="min-h-11 w-full shrink-0 sm:w-auto md:min-h-10"
-            onClick={() => {
-              if (selected) void window.etudes.mediaReveal(selected.path)
-              else if (browse) void window.etudes.mediaReveal(browse.relativePath)
-            }}
-            disabled={!browse}
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 cursor-pointer gap-1.5 rounded-md px-2.5 text-[13px]"
+            onClick={() => void window.etudes.mediaReveal(revealTarget)}
           >
-            <FolderOpen className="size-4" strokeWidth={1.75} aria-hidden />
+            <FolderOpen className="size-3.5" strokeWidth={1.75} aria-hidden />
             Show in Finder
           </Button>
         ) : null}
-      </div>
+      </header>
 
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          strokeWidth={1.75}
-          aria-hidden
-        />
-        <Input
-          ref={searchRef}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Filter by name…"
-          className="min-h-11 pl-9 md:min-h-10"
-          aria-label="Filter files"
-        />
-      </div>
-
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Media type">
-        {FILTERS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={filter === item.id}
-            className={cn(
-              'cursor-pointer rounded-md px-3 py-2 text-sm transition-colors',
-              'min-h-10 md:min-h-9',
-              filter === item.id
-                ? 'bg-muted text-foreground'
-                : 'bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'
-            )}
-            onClick={() => setFilter(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      {browse ? (
-        <nav
-          className="flex flex-wrap items-center gap-0.5 text-sm text-muted-foreground"
-          aria-label="Path"
-        >
-          {browse.breadcrumbs.map((crumb, index) => {
-            const last = index === browse.breadcrumbs.length - 1
-            return (
-              <span key={crumb.path || 'root'} className="inline-flex items-center gap-0.5">
-                {index > 0 ? (
-                  <ChevronRight className="size-3.5 shrink-0 opacity-60" strokeWidth={1.75} aria-hidden />
-                ) : null}
-                <button
-                  type="button"
-                  className={cn(
-                    'cursor-pointer rounded-sm px-1.5 py-0.5 transition-colors',
-                    last
-                      ? 'font-medium text-foreground'
-                      : 'hover:bg-muted hover:text-foreground'
-                  )}
-                  onClick={() => openFolder(crumb.path)}
-                  disabled={last}
-                >
-                  {crumb.name}
-                </button>
-              </span>
-            )
-          })}
-        </nav>
-      ) : null}
-
-      {loading ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : error ? (
-        <div className="rounded-md border border-dashed border-border px-6 py-10 text-center">
+      {error ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
           <p className="text-sm text-destructive">{error}</p>
-          <p className="mt-2 text-sm text-muted-foreground">
+          <p className="max-w-sm text-[13px] text-muted-foreground">
             Set an iCloud Drive folder in Settings if the default path is missing.
           </p>
         </div>
-      ) : entries.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border px-6 py-14 text-center">
-          <Folder className="size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden />
-          <p className="text-sm font-medium">Nothing here</p>
-          <p className="max-w-sm text-sm text-muted-foreground">
-            {debouncedQuery
-              ? 'No matches in this folder.'
-              : filter === 'all'
-                ? 'Empty folder.'
-                : 'No matching media in this folder.'}
-          </p>
-        </div>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-6">
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          {/* Miller columns */}
           <div
-            ref={listRef}
-            className="overflow-hidden rounded-md border border-border bg-card"
-            role="listbox"
-            aria-label="Files and folders"
+            ref={millerRef}
+            className="flex min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden border-b border-border md:border-b-0 md:border-r"
+            role="navigation"
+            aria-label="Folders"
           >
-            {entries.map((entry, index) => {
-              const active = entry.path === selectedPath
-              const focused = index === focusIndex
-              return (
-                <button
-                  key={entry.path}
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  data-index={index}
-                  className={cn(
-                    'flex w-full cursor-pointer items-center gap-3 border-b border-border px-3 py-2.5 text-left last:border-b-0',
-                    'transition-colors',
-                    active || focused ? 'bg-muted/50' : 'hover:bg-muted/30'
+            {columns.map((col, columnIndex) => (
+              <div
+                key={`${col.path || 'root'}-${columnIndex}`}
+                className={cn(
+                  'flex h-full w-[min(100%,16.5rem)] shrink-0 flex-col border-r border-border/70 bg-background',
+                  'last:border-r-0'
+                )}
+              >
+                <div className="shrink-0 truncate border-b border-border/50 px-3 py-2 text-[11px] font-medium text-muted-foreground">
+                  {columnIndex === 0 ? 'iCloud Drive' : col.path.split('/').pop()}
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label="Column">
+                  {loading && columnIndex === columns.length - 1 && col.entries.length === 0 ? (
+                    <p className="px-3 py-4 text-[13px] text-muted-foreground">Loading…</p>
+                  ) : col.entries.length === 0 ? (
+                    <p className="px-3 py-4 text-[13px] text-muted-foreground">Empty</p>
+                  ) : (
+                    col.entries.map((entry) => {
+                      const active = col.selected === entry.path
+                      return (
+                        <button
+                          key={entry.path}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          className={cn(
+                            'flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left transition-colors',
+                            active
+                              ? 'bg-[#8ECCFA]/22 text-foreground'
+                              : 'hover:bg-muted/50'
+                          )}
+                          onClick={() => selectInColumn(columnIndex, entry)}
+                          onDoubleClick={() => {
+                            if (entry.kind === 'folder') void openFolderInColumn(columnIndex, entry)
+                            else if (electron) void window.etudes.mediaReveal(entry.path)
+                          }}
+                        >
+                          <KindGlyph kind={entry.kind} className="size-3.5" />
+                          <span className="min-w-0 flex-1 truncate text-[13px] leading-snug">
+                            {entry.name}
+                          </span>
+                          {entry.kind === 'folder' ? (
+                            <ChevronRight
+                              className="size-3.5 shrink-0 text-muted-foreground/70"
+                              strokeWidth={1.75}
+                              aria-hidden
+                            />
+                          ) : null}
+                        </button>
+                      )
+                    })
                   )}
-                  onClick={() => {
-                    setFocusIndex(index)
-                    setSelectedPath(entry.path)
-                  }}
-                  onDoubleClick={() => activateEntry(entry)}
-                >
-                  <KindGlyph kind={entry.kind} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium leading-snug">{entry.name}</p>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <CloudBadge cloud={entry.cloud} />
-                      {entry.kind !== 'folder' ? (
-                        <span className="text-[11px] text-muted-foreground">
-                          {formatBytes(entry.size)}
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                  {entry.kind === 'folder' ? (
-                    <ChevronRight
-                      className="size-4 shrink-0 text-muted-foreground"
-                      strokeWidth={1.75}
-                      aria-hidden
-                    />
-                  ) : null}
-                </button>
-              )
-            })}
+                </div>
+              </div>
+            ))}
           </div>
 
-          <aside className="min-w-0 space-y-4 rounded-md border border-border bg-card p-4">
-            {selected ? (
-              <>
-                <PreviewPane
-                  item={selected}
-                  ensuring={ensuring}
-                  ensureError={ensureError}
-                  onEnsure={() => void ensurePath(selected.path)}
-                />
-                <div className="space-y-1">
-                  <p className="truncate text-sm font-medium" title={selected.name}>
-                    {selected.name}
-                  </p>
-                  <p className="break-all font-mono text-[11px] text-muted-foreground">
-                    {selected.path || 'iCloud Drive'}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <CloudBadge cloud={selected.cloud} />
-                    {selected.kind !== 'folder' ? (
-                      <span>
-                        {selected.kind} · {formatBytes(selected.size)}
-                      </span>
-                    ) : (
-                      <span>folder</span>
-                    )}
-                  </div>
-                </div>
-                <div className="flex flex-col gap-2">
-                  {selected.kind === 'folder' ? (
-                    <Button
-                      className="min-h-11 w-full md:min-h-10"
-                      onClick={() => openFolder(selected.path)}
-                    >
-                      Open folder
-                    </Button>
-                  ) : selected.cloud === 'cloud' && !selected.url ? (
-                    <Button
-                      className="min-h-11 w-full md:min-h-10"
-                      onClick={() => void ensurePath(selected.path)}
-                      disabled={ensuring}
-                    >
-                      {ensuring ? 'Downloading…' : 'Download & preview'}
-                    </Button>
-                  ) : null}
-                  {electron ? (
-                    <Button
-                      variant="secondary"
-                      className="min-h-11 w-full md:min-h-10"
-                      onClick={() => void window.etudes.mediaReveal(selected.path)}
-                    >
-                      Show in Finder
-                    </Button>
-                  ) : (
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      Web preview uses a mock iCloud tree — Electron sees real Drive.
-                    </p>
-                  )}
-                </div>
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground">Select a file to preview.</p>
-            )}
+          {/* Preview / inspector */}
+          <aside className="flex h-[42vh] shrink-0 flex-col bg-secondary/20 md:h-auto md:w-[22rem]">
+            <div className="shrink-0 border-b border-border/60 px-4 py-2 text-[11px] font-medium text-muted-foreground">
+              Preview
+            </div>
+            <div className="min-h-0 flex-1">
+              <PreviewPane
+                item={selectedEntry}
+                ensuring={ensuring}
+                ensureError={ensureError}
+                onEnsure={() => {
+                  if (selectedEntry) void ensurePath(selectedEntry.path)
+                }}
+                onOpenFolder={(path) => {
+                  const last = columns.length - 1
+                  const folder = columns[last]?.entries.find((e) => e.path === path)
+                  if (folder) void openFolderInColumn(last, folder)
+                }}
+              />
+            </div>
+            {!electron ? (
+              <p className="shrink-0 border-t border-border/60 px-4 py-2 text-[11px] leading-relaxed text-muted-foreground">
+                Web uses a mock tree — Electron sees real iCloud Drive.
+              </p>
+            ) : null}
           </aside>
         </div>
       )}
