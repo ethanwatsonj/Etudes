@@ -1,4 +1,4 @@
-import type { DiaryEntry, DiaryListItem } from '../types/diary'
+import type { DiaryEntry, DiaryListItem, DiaryUpsertInput } from '../types/diary'
 import type { CalorieDayLog, CalorieQuickAdd } from '../types/calories'
 
 export interface EtudesMeta {
@@ -22,7 +22,7 @@ export interface EtudesApi {
   getMeta: () => Promise<EtudesMeta | null>
   diaryList: () => Promise<DiaryListItem[]>
   diaryGet: (date: string) => Promise<DiaryEntry | null>
-  diaryUpsert: (date: string, title: string, body: string, tags?: string[]) => Promise<DiaryEntry>
+  diaryUpsert: (input: DiaryUpsertInput) => Promise<DiaryEntry>
   caloriesGetDay: (date: string) => Promise<CalorieDayLog>
   caloriesAdd: (date: string, entry: CalorieQuickAdd) => Promise<CalorieDayLog>
   caloriesDelete: (date: string, id: string) => Promise<CalorieDayLog>

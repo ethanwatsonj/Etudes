@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IPC, type EtudesApi } from '../../src/lib/ipc'
+import type { DiaryUpsertInput } from '../../src/types/diary'
 import type { CalorieQuickAdd } from '../../src/types/calories'
 
 const api: EtudesApi = {
@@ -12,8 +13,7 @@ const api: EtudesApi = {
   getMeta: () => ipcRenderer.invoke(IPC.getMeta),
   diaryList: () => ipcRenderer.invoke(IPC.diaryList),
   diaryGet: (date: string) => ipcRenderer.invoke(IPC.diaryGet, date),
-  diaryUpsert: (date: string, title: string, body: string, tags?: string[]) =>
-    ipcRenderer.invoke(IPC.diaryUpsert, date, title, body, tags),
+  diaryUpsert: (input: DiaryUpsertInput) => ipcRenderer.invoke(IPC.diaryUpsert, input),
   caloriesGetDay: (date: string) => ipcRenderer.invoke(IPC.caloriesGetDay, date),
   caloriesAdd: (date: string, entry: CalorieQuickAdd) =>
     ipcRenderer.invoke(IPC.caloriesAdd, date, entry),

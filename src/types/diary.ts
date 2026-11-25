@@ -1,9 +1,15 @@
+export interface DiaryAccomplishment {
+  id: string
+  text: string
+}
+
 export interface DiaryFrontmatter {
   id: string
   date: string
   title: string
   tags: string[]
   mood: string | null
+  accomplishments: DiaryAccomplishment[]
   createdAt: string
   updatedAt: string
 }
@@ -20,4 +26,13 @@ export interface DiaryListItem {
   title: string
   path: string
   tags: string[]
+  accomplishmentCount: number
+}
+
+export interface DiaryUpsertInput {
+  date: string
+  title: string
+  body: string
+  tags?: string[]
+  accomplishments?: DiaryAccomplishment[]
 }
