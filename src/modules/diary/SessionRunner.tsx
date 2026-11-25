@@ -103,21 +103,23 @@ export function SessionRunner({
   onClose,
   onCompleted
 }: SessionRunnerProps): React.JSX.Element {
-  const needsChooser = session.modes.length > 1 && !initialModeId
+  const modes = Array.isArray(session?.modes) ? session.modes.filter(Boolean) : []
+  const title = session?.title?.trim() || 'Session'
+  const needsChooser = modes.length > 1 && !initialModeId
   const [modeId, setModeId] = useState<string | null>(
-    initialModeId ?? (session.modes.length === 1 ? session.modes[0]?.id ?? null : null)
+    initialModeId ?? (modes.length === 1 ? modes[0]?.id ?? null : null)
   )
   const mode = useMemo(
-    () => session.modes.find((item) => item.id === modeId) ?? null,
-    [modeId, session.modes]
+    () => modes.find((item) => item.id === modeId) ?? null,
+    [modeId, modes]
   )
 
   if (needsChooser && !mode) {
     return (
-      <RunnerShell title={session.title} onClose={onClose}>
+      <RunnerShell title={title} onClose={onClose}>
         <p className="text-sm text-muted-foreground">Choose how to run this session.</p>
         <div className="mt-4 flex flex-col gap-2">
-          {session.modes.map((item) => (
+          {modes.map((item) => (
             <Button
               key={item.id}
               type="button"
@@ -127,10 +129,12 @@ export function SessionRunner({
             >
               <KindIcon kind={item.kind} className="text-muted-foreground" />
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">{item.label}</span>
+                <span className="block text-sm font-medium">{item.label || item.id}</span>
                 <span className="block text-[11px] font-normal text-muted-foreground">
                   {kindLabel(item.kind)}
-                  {item.kind === 'video' && item.url ? ' · opens in browser' : null}
+                  {item.kind === 'video' && typeof item.url === 'string' && item.url.trim()
+                    ? ' · opens in browser'
+                    : null}
                   {item.kind === 'guided' ? ' · in-app steps' : null}
                   {item.kind === 'timer' ? ' · countdown' : null}
                 </span>
@@ -144,8 +148,12 @@ export function SessionRunner({
 
   if (!mode) {
     return (
-      <RunnerShell title={session.title} onClose={onClose}>
-        <p className="text-sm text-muted-foreground">No modes available for this session.</p>
+      <RunnerShell title={title} onClose={onClose}>
+        <p className="text-sm text-muted-foreground">
+          {initialModeId
+            ? 'That mode is missing from this session.'
+            : 'No modes available for this session.'}
+        </p>
       </RunnerShell>
     )
   }
@@ -176,6 +184,7 @@ export function SessionRunner({
     )
   }
 
+  // video / unknown → open-external honor system (never embed)
   return (
     <VideoRunner
       date={date}
@@ -482,7 +491,7 @@ function GuidedRunner({
   onCompleted: (entry: DiaryEntry) => void
   onBack?: () => void
 }): React.JSX.Element {
-  const steps = session.stepsByMode[mode.id] ?? []
+  const steps = (session.stepsByMode ?? {})[mode.id] ?? []
   const [index, setIndex] = useState(0)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -608,7 +617,7 @@ function VideoRunner({
   const [opened, setOpened] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const url = mode.url?.trim() ?? ''
+  const url = typeof mode.url === 'string' ? mode.url.trim() : ''
 
   async function openVideo(): Promise<void> {
     setError(null)
@@ -616,12 +625,16 @@ function VideoRunner({
       setError('No video URL configured for this mode.')
       return
     }
-    const ok = await window.etudes.openExternal(url)
-    if (!ok) {
-      setError('Could not open the video link.')
-      return
+    try {
+      const ok = await window.etudes.openExternal(url)
+      if (!ok) {
+        setError('Could not open the video link.')
+        return
+      }
+      setOpened(true)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open the video link.')
     }
-    setOpened(true)
   }
 
   async function complete(): Promise<void> {

@@ -133,8 +133,12 @@ export function registerIpc(): void {
   )
   ipcMain.handle(IPC.openExternal, async (_e, url: string) => {
     if (typeof url !== 'string' || !/^https?:\/\//i.test(url.trim())) return false
-    await shell.openExternal(url.trim())
-    return true
+    try {
+      await shell.openExternal(url.trim())
+      return true
+    } catch {
+      return false
+    }
   })
 
   ipcMain.handle(IPC.caloriesGetDay, (_e, date: string) => getCalorieDay(date))

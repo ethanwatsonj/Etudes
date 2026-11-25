@@ -3,9 +3,8 @@ import { createPortal } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
   Check,
-  ChevronDown,
-  ChevronUp,
   ExternalLink,
+  GripVertical,
   ListOrdered,
   Plus,
   Timer,
@@ -40,31 +39,66 @@ function modeKindLabel(kind: DiarySessionKind): string {
   return 'Video / link'
 }
 
-/** Swap two same-list items (planned or done) by id; no-op at edges. */
-function moveWithinDoneState(
+interface FlatTypeOption {
+  key: string
+  session: DiarySessionTemplate
+  mode: DiarySessionMode
+}
+
+/** Expand each session into one type row per mode (Yoga → Guided + Adriene). */
+function flattenTypeOptions(sessions: DiarySessionTemplate[]): FlatTypeOption[] {
+  const options: FlatTypeOption[] = []
+  for (const session of sessions) {
+    const modes = Array.isArray(session.modes) ? session.modes : []
+    for (const mode of modes) {
+      if (!mode || typeof mode.id !== 'string' || !mode.id.trim()) continue
+      options.push({
+        key: `${session.id}:${mode.id}`,
+        session,
+        mode
+      })
+    }
+  }
+  return options
+}
+
+function typeOptionLabel(session: DiarySessionTemplate, mode: DiarySessionMode): string {
+  const modes = Array.isArray(session.modes) ? session.modes : []
+  // Single-mode sessions keep the session title (Cleanup); multi-mode use mode labels.
+  if (modes.length <= 1) return session.title
+  return mode.label || mode.id
+}
+
+function safeUrlHost(url: unknown): string {
+  if (typeof url !== 'string' || !url.trim()) return ''
+  try {
+    return url.replace(/^https?:\/\//i, '')
+  } catch {
+    return ''
+  }
+}
+
+/** Reorder within planned or done by dragging onto another item. */
+function reorderWithinDoneState(
   items: DiaryAccomplishment[],
-  id: string,
-  direction: 'up' | 'down',
+  fromId: string,
+  toId: string,
   wantDone: boolean
 ): DiaryAccomplishment[] {
+  if (fromId === toId) return items
   const matches = (item: DiaryAccomplishment): boolean => isAccomplishmentDone(item) === wantDone
-  const ids = items.filter(matches).map((item) => item.id)
-  const index = ids.indexOf(id)
-  if (index < 0) return items
-  const swapIndex = direction === 'up' ? index - 1 : index + 1
-  if (swapIndex < 0 || swapIndex >= ids.length) return items
+  const subset = items.filter(matches)
+  const fromIndex = subset.findIndex((item) => item.id === fromId)
+  const toIndex = subset.findIndex((item) => item.id === toId)
+  if (fromIndex < 0 || toIndex < 0) return items
 
-  const fromId = ids[index]
-  const toId = ids[swapIndex]
-  const fromPos = items.findIndex((item) => item.id === fromId)
-  const toPos = items.findIndex((item) => item.id === toId)
-  if (fromPos < 0 || toPos < 0) return items
+  const reordered = [...subset]
+  const [moved] = reordered.splice(fromIndex, 1)
+  if (!moved) return items
+  reordered.splice(toIndex, 0, moved)
 
-  const next = [...items]
-  const tmp = next[fromPos]
-  next[fromPos] = next[toPos]
-  next[toPos] = tmp
-  return next
+  let i = 0
+  return items.map((item) => (matches(item) ? reordered[i++]! : item))
 }
 
 function newAccomplishmentId(): string {
@@ -93,8 +127,6 @@ export function DiaryView(): React.JSX.Element {
   const [status, setStatus] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [sessions, setSessions] = useState<DiarySessionTemplate[]>([])
-  const [detailSession, setDetailSession] = useState<DiarySessionDetail | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
   const [activeSession, setActiveSession] = useState<DiarySessionDetail | null>(null)
   const [runnerModeId, setRunnerModeId] = useState<string | undefined>(undefined)
   /** Planned item being fulfilled by the open session runner. */
@@ -268,25 +300,6 @@ export function DiaryView(): React.JSX.Element {
     [accomplishments, selectedId]
   )
 
-  useEffect(() => {
-    let cancelled = false
-    const sessionId = selected?.sessionId
-    if (!sessionId) {
-      setDetailSession(null)
-      setDetailLoading(false)
-      return
-    }
-    setDetailLoading(true)
-    void window.etudes.sessionsGet(sessionId).then((detail) => {
-      if (cancelled) return
-      setDetailSession(detail)
-      setDetailLoading(false)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [selected?.sessionId, selected?.id])
-
   function markDirty(): void {
     dirtyRef.current = true
     setDirty(true)
@@ -307,24 +320,6 @@ export function DiaryView(): React.JSX.Element {
     markDirty()
   }
 
-  /** Attach Yoga/Cleanup/etc. to the selected left item (lives in the detail pane). */
-  function attachSessionToSelected(session: DiarySessionTemplate): void {
-    if (!selectedId) return
-    setAccomplishments((prev) =>
-      prev.map((item) => {
-        if (item.id !== selectedId) return item
-        const text = item.text.trim() || session.title
-        return {
-          ...item,
-          text,
-          source: 'session',
-          sessionId: session.id
-        }
-      })
-    )
-    markDirty()
-  }
-
   function clearSessionFromSelected(): void {
     if (!selectedId) return
     setAccomplishments((prev) =>
@@ -334,7 +329,6 @@ export function DiaryView(): React.JSX.Element {
         return rest
       })
     )
-    setDetailSession(null)
     markDirty()
   }
 
@@ -363,24 +357,47 @@ export function DiaryView(): React.JSX.Element {
     markDirty()
   }
 
-  function moveAccomplishment(id: string, direction: 'up' | 'down', wantDone: boolean): void {
-    setAccomplishments((prev) => moveWithinDoneState(prev, id, direction, wantDone))
+  function reorderAccomplishment(fromId: string, toId: string, wantDone: boolean): void {
+    setAccomplishments((prev) => reorderWithinDoneState(prev, fromId, toId, wantDone))
     markDirty()
   }
 
-  async function startMode(mode: DiarySessionMode): Promise<void> {
-    if (!selected?.sessionId) return
+  /** One-shot type pick: attach session+mode and open the runner (no How screen). */
+  async function pickType(session: DiarySessionTemplate, mode: DiarySessionMode): Promise<void> {
+    if (!selectedId || !mode?.id) return
     await flushIfDirty()
     setStarting(true)
     setStatus(null)
     try {
-      const detail = detailSession ?? (await window.etudes.sessionsGet(selected.sessionId))
+      const label = typeOptionLabel(session, mode)
+      setAccomplishments((prev) =>
+        prev.map((item) => {
+          if (item.id !== selectedId) return item
+          const text = item.text.trim() || label
+          return {
+            ...item,
+            text,
+            source: 'session',
+            sessionId: session.id,
+            modeId: mode.id
+          }
+        })
+      )
+      markDirty()
+
+      const detail = await window.etudes.sessionsGet(session.id)
       if (!detail) {
         setStatus('Session not found')
         return
       }
-      setFulfillingId(selected.id)
-      setRunnerModeId(mode.id)
+      const modes = Array.isArray(detail.modes) ? detail.modes : []
+      const resolved = modes.find((item) => item.id === mode.id)
+      if (!resolved) {
+        setStatus('Mode not found on session')
+        return
+      }
+      setFulfillingId(selectedId)
+      setRunnerModeId(resolved.id)
       setActiveSession(detail)
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Could not start')
@@ -487,7 +504,7 @@ export function DiaryView(): React.JSX.Element {
             selectedId={selectedId}
             onSelect={setSelectedId}
             onToggle={toggleAccomplishment}
-            onMove={(id, direction) => moveAccomplishment(id, direction, false)}
+            onReorder={(fromId, toId) => reorderAccomplishment(fromId, toId, false)}
             onRemove={removeAccomplishment}
           />
 
@@ -500,7 +517,7 @@ export function DiaryView(): React.JSX.Element {
             selectedId={selectedId}
             onSelect={setSelectedId}
             onToggle={toggleAccomplishment}
-            onMove={(id, direction) => moveAccomplishment(id, direction, true)}
+            onReorder={(fromId, toId) => reorderAccomplishment(fromId, toId, true)}
             onRemove={removeAccomplishment}
           />
         </div>
@@ -519,14 +536,11 @@ export function DiaryView(): React.JSX.Element {
           ) : (
             <SelectedDetail
               item={selected}
-              session={detailSession}
-              sessionLoading={detailLoading}
               sessions={sessions}
               starting={starting}
               onRename={(text) => updateAccomplishment(selected.id, text)}
-              onAttachSession={attachSessionToSelected}
               onClearSession={clearSessionFromSelected}
-              onStartMode={(mode) => void startMode(mode)}
+              onPickType={(session, mode) => void pickType(session, mode)}
               onToggle={() => toggleAccomplishment(selected.id)}
             />
           )}
@@ -555,29 +569,26 @@ export function DiaryView(): React.JSX.Element {
 
 function SelectedDetail({
   item,
-  session,
-  sessionLoading,
   sessions,
   starting,
   onRename,
-  onAttachSession,
   onClearSession,
-  onStartMode,
+  onPickType,
   onToggle
 }: {
   item: DiaryAccomplishment
-  session: DiarySessionDetail | null
-  sessionLoading: boolean
   sessions: DiarySessionTemplate[]
   starting: boolean
   onRename: (text: string) => void
-  onAttachSession: (session: DiarySessionTemplate) => void
   onClearSession: () => void
-  onStartMode: (mode: DiarySessionMode) => void
+  onPickType: (session: DiarySessionTemplate, mode: DiarySessionMode) => void
   onToggle: () => void
 }): React.JSX.Element {
   const done = isAccomplishmentDone(item)
   const titleId = useId()
+  const typeOptions = flattenTypeOptions(sessions)
+  const selectedKey =
+    item.sessionId && item.modeId ? `${item.sessionId}:${item.modeId}` : null
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-6" style={{ width: '100%', maxWidth: '100%' }}>
@@ -598,93 +609,62 @@ function SelectedDetail({
         />
       </div>
 
-      {item.sessionId ? (
-        sessionLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : session ? (
-          <section className="w-full space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[12px] font-medium text-muted-foreground">How</p>
-              <button
-                type="button"
-                className="cursor-pointer text-[12px] text-muted-foreground hover:text-foreground"
-                onClick={onClearSession}
-              >
-                Change type
-              </button>
-            </div>
-            <ul className="flex w-full flex-col gap-2">
-              {session.modes.map((mode) => {
-                const KindGlyph = sessionKindIcon(mode.kind)
-                return (
-                  <li key={mode.id} className="w-full">
-                    <button
-                      type="button"
-                      disabled={starting}
-                      className={cn(
-                        'flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border',
-                        'bg-card px-4 py-3.5 text-left transition-colors hover:bg-muted/40',
-                        'disabled:cursor-not-allowed disabled:opacity-60'
-                      )}
-                      onClick={() => onStartMode(mode)}
-                    >
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#8ECCFA]/20">
-                        <KindGlyph className="size-4" strokeWidth={1.75} aria-hidden />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[15px] font-medium">{mode.label}</span>
-                        <span className="block text-[12px] text-muted-foreground">
-                          {modeKindLabel(mode.kind)}
-                          {mode.url ? ` · ${mode.url.replace(/^https?:\/\//, '')}` : ''}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
-        ) : (
-          <p className="text-sm text-muted-foreground">Session template missing for this item.</p>
-        )
-      ) : (
-        <section className="w-full space-y-3">
+      <section className="w-full space-y-3">
+        <div className="flex items-center justify-between gap-3">
           <p className="text-[12px] font-medium text-muted-foreground">Type</p>
-          {sessions.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No session templates yet — check diary/sessions/ in your data folder.
-            </p>
-          ) : (
-            <ul className="flex w-full flex-col gap-2">
-              {sessions.map((template) => {
-                const KindGlyph = sessionKindIcon(template.kind)
-                return (
-                  <li key={template.id} className="w-full">
-                    <button
-                      type="button"
-                      className={cn(
-                        'flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border',
-                        'bg-card px-4 py-3.5 text-left transition-colors hover:bg-muted/40'
-                      )}
-                      onClick={() => onAttachSession(template)}
-                    >
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#8ECCFA]/20">
-                        <KindGlyph className="size-4" strokeWidth={1.75} aria-hidden />
+          {item.sessionId ? (
+            <button
+              type="button"
+              className="cursor-pointer text-[12px] text-muted-foreground hover:text-foreground"
+              onClick={onClearSession}
+            >
+              Clear type
+            </button>
+          ) : null}
+        </div>
+        {typeOptions.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No session templates yet — check diary/sessions/ in your data folder.
+          </p>
+        ) : (
+          <ul className="flex w-full flex-col gap-2">
+            {typeOptions.map(({ key, session, mode }) => {
+              const kind = mode.kind ?? session.kind
+              const KindGlyph = sessionKindIcon(kind)
+              const active = selectedKey === key
+              const host = safeUrlHost(mode.url)
+              return (
+                <li key={key} className="w-full">
+                  <button
+                    type="button"
+                    disabled={starting}
+                    className={cn(
+                      'flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border',
+                      'bg-card px-4 py-3.5 text-left transition-colors hover:bg-muted/40',
+                      'disabled:cursor-not-allowed disabled:opacity-60',
+                      active && 'border-[#8ECCFA]/80 bg-[#8ECCFA]/10'
+                    )}
+                    onClick={() => onPickType(session, mode)}
+                  >
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#8ECCFA]/20">
+                      <KindGlyph className="size-4" strokeWidth={1.75} aria-hidden />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-medium">
+                        {typeOptionLabel(session, mode)}
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[15px] font-medium">{template.title}</span>
-                        <span className="block text-[12px] text-muted-foreground">
-                          {modeKindLabel(template.kind)}
-                        </span>
+                      <span className="block text-[12px] text-muted-foreground">
+                        {modeKindLabel(kind)}
+                        {host ? ` · ${host}` : ''}
                       </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </section>
-      )}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
 
       <div className="flex w-full flex-wrap gap-2 border-t border-border/60 pt-4">
         <Button type="button" className="h-10 cursor-pointer rounded-xl px-4" onClick={onToggle}>
@@ -704,7 +684,7 @@ interface AccomplishmentSectionProps {
   selectedId: string | null
   onSelect: (id: string) => void
   onToggle: (id: string) => void
-  onMove: (id: string, direction: 'up' | 'down') => void
+  onReorder: (fromId: string, toId: string) => void
   onRemove: (id: string) => void
 }
 
@@ -717,9 +697,11 @@ function AccomplishmentSection({
   selectedId,
   onSelect,
   onToggle,
-  onMove,
+  onReorder,
   onRemove
 }: AccomplishmentSectionProps): React.JSX.Element {
+  const dragIdRef = useRef<string | null>(null)
+
   return (
     <section className="space-y-2.5">
       <div className="flex items-baseline justify-between gap-3 px-0.5">
@@ -739,20 +721,45 @@ function AccomplishmentSection({
         )
       ) : (
         <ul className="space-y-2">
-          {items.map((item, index) => {
-            const canMoveUp = index > 0
-            const canMoveDown = index < items.length - 1
+          {items.map((item) => {
             const active = selectedId === item.id
             return (
               <li
                 key={item.id}
+                draggable={!loading}
+                onDragStart={(e) => {
+                  dragIdRef.current = item.id
+                  e.dataTransfer.effectAllowed = 'move'
+                  e.dataTransfer.setData('text/plain', item.id)
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  e.dataTransfer.dropEffect = 'move'
+                }}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  const fromId = dragIdRef.current || e.dataTransfer.getData('text/plain')
+                  dragIdRef.current = null
+                  if (!fromId || fromId === item.id) return
+                  onReorder(fromId, item.id)
+                }}
+                onDragEnd={() => {
+                  dragIdRef.current = null
+                }}
                 className={cn(
                   'group flex items-center gap-2 rounded-2xl px-2.5 py-2 transition-colors',
                   'bg-card/80 ring-1 ring-border/40',
                   active && 'ring-[#8ECCFA]/70 bg-[#8ECCFA]/10',
-                  doneList && !active && 'bg-card/50'
+                  doneList && !active && 'bg-card/50',
+                  !loading && 'cursor-grab active:cursor-grabbing'
                 )}
               >
+                <span
+                  className="flex size-5 shrink-0 items-center justify-center text-muted-foreground/50"
+                  aria-hidden
+                >
+                  <GripVertical className="size-3.5" strokeWidth={1.75} />
+                </span>
                 <button
                   type="button"
                   className={cn(
@@ -780,46 +787,20 @@ function AccomplishmentSection({
                 >
                   {item.text || 'Untitled'}
                 </button>
-                <div
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
                   className={cn(
-                    'flex shrink-0 items-center gap-0.5',
+                    'size-7 shrink-0 cursor-pointer p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive',
                     'opacity-100 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100'
                   )}
+                  onClick={() => onRemove(item.id)}
+                  disabled={loading}
+                  aria-label="Delete"
                 >
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="size-7 cursor-pointer p-0"
-                    onClick={() => onMove(item.id, 'up')}
-                    disabled={loading || !canMoveUp}
-                    aria-label="Move up"
-                  >
-                    <ChevronUp className="size-3.5" aria-hidden />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="size-7 cursor-pointer p-0"
-                    onClick={() => onMove(item.id, 'down')}
-                    disabled={loading || !canMoveDown}
-                    aria-label="Move down"
-                  >
-                    <ChevronDown className="size-3.5" aria-hidden />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="size-7 cursor-pointer p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => onRemove(item.id)}
-                    disabled={loading}
-                    aria-label="Delete"
-                  >
-                    <Trash2 className="size-3.5" aria-hidden />
-                  </Button>
-                </div>
+                  <Trash2 className="size-3.5" aria-hidden />
+                </Button>
               </li>
             )
           })}
