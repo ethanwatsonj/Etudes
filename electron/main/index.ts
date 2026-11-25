@@ -1,4 +1,5 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, nativeImage, shell } from 'electron'
+import { existsSync } from 'fs'
 import { join } from 'path'
 import { registerIpc } from './ipc'
 import { readPrefs, ensureSchema } from './fs/data-root'
@@ -13,7 +14,18 @@ registerMediaSchemePrivileged()
 
 let mainWindow: BrowserWindow | null = null
 
+/** App icon for Dock (dev) and BrowserWindow; packaged macOS uses resources/icon.icns. */
+function resolveAppIconPath(): string | null {
+  const candidates = [
+    join(__dirname, '../../resources/icon.png'),
+    join(process.resourcesPath, 'icon.png'),
+    join(app.getAppPath(), 'resources/icon.png')
+  ]
+  return candidates.find((p) => existsSync(p)) ?? null
+}
+
 function createWindow(): void {
+  const iconPath = resolveAppIconPath()
   mainWindow = new BrowserWindow({
     width: 1100,
     height: 720,
@@ -25,6 +37,7 @@ function createWindow(): void {
     titleBarStyle: 'hidden',
     backgroundColor: '#f7f7f5',
     show: false,
+    ...(iconPath ? { icon: iconPath } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -60,6 +73,15 @@ function createWindow(): void {
 app.whenReady().then(() => {
   registerMediaProtocolHandler()
   registerIpc()
+
+  // Dev Dock icon (packaged apps use the .icns in the app bundle).
+  if (process.platform === 'darwin') {
+    const iconPath = resolveAppIconPath()
+    if (iconPath) {
+      const img = nativeImage.createFromPath(iconPath)
+      if (!img.isEmpty()) app.dock?.setIcon(img)
+    }
+  }
 
   const prefs = readPrefs()
   if (prefs.dataRoot) {

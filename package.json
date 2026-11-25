@@ -53,6 +53,7 @@
       "package.json"
     ],
     "mac": {
+      "icon": "resources/icon.icns",
       "category": "public.app-category.productivity",
       "target": [
         "dmg",
