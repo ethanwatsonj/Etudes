@@ -8,6 +8,7 @@ import type {
   DiaryListItem,
   DiaryUpsertInput
 } from '../../../src/types/diary'
+import { isAccomplishmentDone } from '../../../src/types/diary'
 import { diaryRelativePath } from '../../../src/lib/paths'
 import { requireDataRoot } from './data-root'
 
@@ -35,6 +36,12 @@ function normalizeAccomplishments(raw: unknown): DiaryAccomplishment[] {
           ? record.id.trim()
           : `a_${i + 1}`
       const accomplishment: DiaryAccomplishment = { id, text }
+      if (typeof record.done === 'boolean') {
+        accomplishment.done = record.done
+      } else if (typeof record.completedAt === 'string' && record.completedAt.trim()) {
+        // Session / checked items historically only stored completedAt.
+        accomplishment.done = true
+      }
       if (typeof record.source === 'string' && record.source.trim()) {
         accomplishment.source = record.source.trim()
       }
@@ -97,7 +104,8 @@ export function listDiaryEntries(): DiaryListItem[] {
         title: entry.frontmatter.title,
         path: entry.path,
         tags: entry.frontmatter.tags,
-        accomplishmentCount: entry.frontmatter.accomplishments.length
+        accomplishmentCount: entry.frontmatter.accomplishments.filter(isAccomplishmentDone)
+          .length
       })
     } catch {
       // skip corrupt files

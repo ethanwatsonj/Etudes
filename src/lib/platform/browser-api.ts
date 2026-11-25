@@ -640,7 +640,9 @@ function toListItem(entry: DiaryEntry): DiaryListItem {
     title: entry.frontmatter.title,
     path: entry.path,
     tags: entry.frontmatter.tags,
-    accomplishmentCount: entry.frontmatter.accomplishments.length
+    accomplishmentCount: entry.frontmatter.accomplishments.filter(
+      (item) => item.done !== false
+    ).length
   }
 }
 
@@ -808,6 +810,7 @@ export function createBrowserEtudesApi(): EtudesApi {
       accomplishments.push({
         id: `a_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
         text,
+        done: true,
         source: 'session',
         sessionId: detail.id,
         modeId: mode.id,

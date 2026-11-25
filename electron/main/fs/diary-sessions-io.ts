@@ -348,6 +348,7 @@ export function completeDiarySession(input: DiarySessionCompleteInput): DiaryEnt
   accomplishments.push({
     id: newAccomplishmentId(),
     text,
+    done: true,
     source: 'session',
     sessionId: detail.id,
     modeId: mode.id,

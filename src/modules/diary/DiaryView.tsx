@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { Check, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn, todayISODate } from '@/lib/utils'
-import type { DiaryAccomplishment, DiaryEntry, DiaryListItem } from '@/types/diary'
+import {
+  isAccomplishmentDone,
+  type DiaryAccomplishment,
+  type DiaryEntry,
+  type DiaryListItem
+} from '@/types/diary'
 import type { DiarySessionDetail, DiarySessionTemplate } from '@/types/diary-sessions'
 import { SessionRunner } from './SessionRunner'
 
@@ -22,6 +28,10 @@ function newAccomplishmentId(): string {
   return `a_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
 }
 
+function nowIso(): string {
+  return new Date().toISOString()
+}
+
 export function DiaryView(): React.JSX.Element {
   const [items, setItems] = useState<DiaryListItem[]>([])
   const [selected, setSelected] = useState<string>(todayISODate())
@@ -29,7 +39,8 @@ export function DiaryView(): React.JSX.Element {
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [accomplishments, setAccomplishments] = useState<DiaryAccomplishment[]>([])
-  const [draft, setDraft] = useState('')
+  const [plannedDraft, setPlannedDraft] = useState('')
+  const [doneDraft, setDoneDraft] = useState('')
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
@@ -37,7 +48,8 @@ export function DiaryView(): React.JSX.Element {
   const [sessions, setSessions] = useState<DiarySessionTemplate[]>([])
   const [activeSession, setActiveSession] = useState<DiarySessionDetail | null>(null)
   const [startingSessionId, setStartingSessionId] = useState<string | null>(null)
-  const draftInputId = useId()
+  const plannedInputId = useId()
+  const doneInputId = useId()
   const skipWatcherReload = useRef(false)
 
   const refreshList = useCallback(async () => {
@@ -59,7 +71,8 @@ export function DiaryView(): React.JSX.Element {
     setTitle(found?.frontmatter.title ?? (date === todayISODate() ? 'Today' : ''))
     setBody(found?.body ?? '')
     setAccomplishments(found?.frontmatter.accomplishments ?? [])
-    setDraft('')
+    setPlannedDraft('')
+    setDoneDraft('')
     setDirty(false)
     setStatus(null)
   }, [])
@@ -147,16 +160,35 @@ export function DiaryView(): React.JSX.Element {
     await refreshList()
   }
 
-  function addAccomplishment(): void {
-    const text = draft.trim()
+  function addItem(kind: 'planned' | 'done'): void {
+    const text = (kind === 'planned' ? plannedDraft : doneDraft).trim()
     if (!text) return
-    setAccomplishments((prev) => [...prev, { id: newAccomplishmentId(), text }])
-    setDraft('')
+    const next: DiaryAccomplishment =
+      kind === 'planned'
+        ? { id: newAccomplishmentId(), text, done: false }
+        : { id: newAccomplishmentId(), text, done: true, completedAt: nowIso() }
+    setAccomplishments((prev) => [...prev, next])
+    if (kind === 'planned') setPlannedDraft('')
+    else setDoneDraft('')
     markDirty()
   }
 
   function updateAccomplishment(id: string, text: string): void {
     setAccomplishments((prev) => prev.map((item) => (item.id === id ? { ...item, text } : item)))
+    markDirty()
+  }
+
+  function toggleAccomplishment(id: string): void {
+    setAccomplishments((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item
+        if (isAccomplishmentDone(item)) {
+          const { completedAt: _completedAt, ...rest } = item
+          return { ...rest, done: false }
+        }
+        return { ...item, done: true, completedAt: nowIso() }
+      })
+    )
     markDirty()
   }
 
@@ -201,6 +233,8 @@ export function DiaryView(): React.JSX.Element {
 
   const isToday = selected === todayISODate()
   const hasEntry = entry !== null
+  const planned = accomplishments.filter((item) => !isAccomplishmentDone(item))
+  const done = accomplishments.filter((item) => isAccomplishmentDone(item))
 
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
@@ -220,7 +254,6 @@ export function DiaryView(): React.JSX.Element {
             Today
           </Button>
         </div>
-        {/* Phone: horizontal day chips; desktop: vertical list */}
         <ul className="flex gap-1 overflow-x-auto p-2 md:flex-1 md:flex-col md:overflow-auto">
           {items.length === 0 ? (
             <li className="px-2 py-3 text-sm leading-relaxed text-muted-foreground md:py-4 md:text-xs">
@@ -295,14 +328,9 @@ export function DiaryView(): React.JSX.Element {
           </div>
 
           <section className="space-y-3">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Sessions
-              </h2>
-              <span className="text-xs text-muted-foreground md:text-[11px]">
-                {sessions.length === 0 ? 'None yet' : 'Launch & log'}
-              </span>
-            </div>
+            <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Sessions
+            </h2>
             {sessions.length === 0 ? (
               <p className="text-sm leading-relaxed text-muted-foreground">
                 Session templates appear under diary/sessions/ in your data folder.
@@ -326,78 +354,36 @@ export function DiaryView(): React.JSX.Element {
             )}
           </section>
 
-          <section className="space-y-3">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Accomplishments
-              </h2>
-              <span className="text-xs text-muted-foreground md:text-[11px]">
-                {accomplishments.length === 0
-                  ? 'None yet'
-                  : `${accomplishments.length} item${accomplishments.length === 1 ? '' : 's'}`}
-              </span>
-            </div>
+          <AccomplishmentSection
+            title="Planned"
+            items={planned}
+            draft={plannedDraft}
+            draftId={plannedInputId}
+            draftPlaceholder="Plan something…"
+            loading={loading}
+            emptyLabel="Nothing planned"
+            onDraftChange={setPlannedDraft}
+            onAdd={() => addItem('planned')}
+            onToggle={toggleAccomplishment}
+            onUpdate={updateAccomplishment}
+            onRemove={removeAccomplishment}
+          />
 
-            <ul className="space-y-2">
-              {accomplishments.map((item, index) => (
-                <li
-                  key={item.id}
-                  className="flex flex-col gap-2 sm:flex-row sm:items-start"
-                >
-                  <span className="hidden w-5 shrink-0 text-right font-mono text-[11px] text-muted-foreground sm:mt-2.5 sm:block">
-                    {index + 1}
-                  </span>
-                  <Input
-                    value={item.text}
-                    onChange={(e) => updateAccomplishment(item.id, e.target.value)}
-                    className="h-11 flex-1 text-base md:h-9 md:text-[13px]"
-                    disabled={loading}
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="min-h-10 shrink-0 self-end text-muted-foreground sm:self-start md:min-h-8"
-                    onClick={() => removeAccomplishment(item.id)}
-                    disabled={loading}
-                    aria-label="Remove accomplishment"
-                  >
-                    Remove
-                  </Button>
-                </li>
-              ))}
-            </ul>
-
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <label htmlFor={draftInputId} className="sr-only">
-                Add accomplishment
-              </label>
-              <Input
-                id={draftInputId}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    addAccomplishment()
-                  }
-                }}
-                placeholder="Add an accomplishment…"
-                className="h-11 text-base md:h-9 md:text-[13px]"
-                disabled={loading}
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="min-h-11 w-full sm:w-auto md:min-h-8"
-                onClick={addAccomplishment}
-                disabled={loading || !draft.trim()}
-              >
-                Add
-              </Button>
-            </div>
-          </section>
+          <AccomplishmentSection
+            title="Done"
+            items={done}
+            draft={doneDraft}
+            draftId={doneInputId}
+            draftPlaceholder="Log something done…"
+            loading={loading}
+            emptyLabel="Nothing logged"
+            doneList
+            onDraftChange={setDoneDraft}
+            onAdd={() => addItem('done')}
+            onToggle={toggleAccomplishment}
+            onUpdate={updateAccomplishment}
+            onRemove={removeAccomplishment}
+          />
 
           <section className="flex min-h-0 flex-1 flex-col gap-2">
             <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -426,5 +412,128 @@ export function DiaryView(): React.JSX.Element {
         />
       ) : null}
     </div>
+  )
+}
+
+interface AccomplishmentSectionProps {
+  title: string
+  items: DiaryAccomplishment[]
+  draft: string
+  draftId: string
+  draftPlaceholder: string
+  loading: boolean
+  emptyLabel: string
+  doneList?: boolean
+  onDraftChange: (value: string) => void
+  onAdd: () => void
+  onToggle: (id: string) => void
+  onUpdate: (id: string, text: string) => void
+  onRemove: (id: string) => void
+}
+
+function AccomplishmentSection({
+  title,
+  items,
+  draft,
+  draftId,
+  draftPlaceholder,
+  loading,
+  emptyLabel,
+  doneList = false,
+  onDraftChange,
+  onAdd,
+  onToggle,
+  onUpdate,
+  onRemove
+}: AccomplishmentSectionProps): React.JSX.Element {
+  return (
+    <section className="space-y-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          {title}
+        </h2>
+        {items.length > 0 ? (
+          <span className="font-mono text-xs text-muted-foreground md:text-[11px]">
+            {items.length}
+          </span>
+        ) : null}
+      </div>
+
+      {items.length === 0 ? (
+        <p className="text-sm leading-relaxed text-muted-foreground">{emptyLabel}</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {items.map((item) => (
+            <li key={item.id} className="group flex items-start gap-2">
+              <button
+                type="button"
+                className={cn(
+                  'mt-1.5 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[5px] border transition-colors',
+                  doneList
+                    ? 'border-foreground/80 bg-foreground text-background'
+                    : 'border-border bg-card hover:border-foreground/40'
+                )}
+                onClick={() => onToggle(item.id)}
+                disabled={loading}
+                aria-label={doneList ? 'Mark planned' : 'Mark done'}
+              >
+                {doneList ? <Check className="size-3.5" strokeWidth={2.5} aria-hidden /> : null}
+              </button>
+              <Input
+                value={item.text}
+                onChange={(e) => onUpdate(item.id, e.target.value)}
+                className={cn(
+                  'h-11 flex-1 border-0 bg-transparent px-0 text-base shadow-none focus-visible:ring-0 md:h-9 md:text-[13px]',
+                  doneList && 'text-muted-foreground line-through decoration-foreground/25'
+                )}
+                disabled={loading}
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="mt-0.5 size-9 shrink-0 p-0 text-muted-foreground opacity-70 hover:opacity-100 md:size-8 md:opacity-0 md:group-hover:opacity-100"
+                onClick={() => onRemove(item.id)}
+                disabled={loading}
+                aria-label="Remove"
+              >
+                <X className="size-4" aria-hidden />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <label htmlFor={draftId} className="sr-only">
+          {draftPlaceholder}
+        </label>
+        <Input
+          id={draftId}
+          value={draft}
+          onChange={(e) => onDraftChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              onAdd()
+            }
+          }}
+          placeholder={draftPlaceholder}
+          className="h-11 text-base md:h-9 md:text-[13px]"
+          disabled={loading}
+        />
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="min-h-11 w-full gap-1.5 sm:w-auto md:min-h-8"
+          onClick={onAdd}
+          disabled={loading || !draft.trim()}
+        >
+          <Plus className="size-3.5" aria-hidden />
+          Add
+        </Button>
+      </div>
+    </section>
   )
 }
