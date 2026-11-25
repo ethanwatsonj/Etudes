@@ -85,17 +85,21 @@ export function Shell({ module, onNavigate, children }: ShellProps): React.JSX.E
         </nav>
       </aside>
 
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {/* Narrow: PostHog-style top-left space switcher (no bottom tab bar). */}
-        <header
+      {/*
+        Cursor-style: no full-width top strip, no border-b under chrome.
+        Content is flush to the top edge; narrow space switcher floats inset.
+      */}
+      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div
           className={cn(
-            'flex shrink-0 items-center border-b border-border bg-background px-2 py-1 md:hidden',
-            'pt-[max(0.25rem,env(safe-area-inset-top))]',
-            electron && 'app-drag'
+            'pointer-events-none absolute left-0 top-0 z-40 md:hidden',
+            'pl-1.5 pt-[max(0.25rem,env(safe-area-inset-top))]'
           )}
         >
-          <SpaceSwitcher module={module} onNavigate={go} />
-        </header>
+          <div className="pointer-events-auto">
+            <SpaceSwitcher module={module} onNavigate={go} />
+          </div>
+        </div>
         <div className="min-h-0 flex-1 overflow-auto">{children}</div>
       </main>
     </div>
@@ -150,10 +154,10 @@ function SpaceSwitcher({ module, onNavigate }: SpaceSwitcherProps): React.JSX.El
         aria-controls={menuId}
         className={cn(
           'flex min-h-11 max-w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2',
-          'text-left transition-colors',
+          'bg-background/90 text-left backdrop-blur-sm transition-colors',
           open
             ? 'bg-muted text-foreground'
-            : 'bg-transparent text-foreground hover:bg-muted/50'
+            : 'text-foreground hover:bg-muted/80'
         )}
         onClick={() => setOpen((prev) => !prev)}
       >
