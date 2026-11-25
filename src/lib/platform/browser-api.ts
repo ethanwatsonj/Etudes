@@ -826,7 +826,7 @@ export function createBrowserEtudesApi(): EtudesApi {
         frontmatter: {
           id: existing?.frontmatter.id ?? `d_${input.date}`,
           date: input.date,
-          title: existing?.frontmatter.title ?? 'Today',
+          title: existing?.frontmatter.title ?? '',
           tags,
           mood: existing?.frontmatter.mood ?? null,
           accomplishments,

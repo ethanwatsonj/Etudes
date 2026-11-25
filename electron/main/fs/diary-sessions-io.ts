@@ -361,7 +361,7 @@ export function completeDiarySession(input: DiarySessionCompleteInput): DiaryEnt
 
   return upsertDiaryEntry({
     date: input.date,
-    title: existing?.frontmatter.title ?? 'Today',
+    title: existing?.frontmatter.title ?? '',
     body: existing?.body ?? '',
     tags,
     accomplishments

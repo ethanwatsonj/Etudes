@@ -85,7 +85,9 @@ export function DiaryView(): React.JSX.Element {
 
   const applyEntry = useCallback((found: DiaryEntry | null, date: string) => {
     setEntry(found)
-    setTitle(found?.frontmatter.title ?? (date === todayISODate() ? 'Today' : ''))
+    const stored = found?.frontmatter.title?.trim() ?? ''
+    // Quiet default: no seeded "Today" / date-as-title junk labels.
+    setTitle(stored && stored !== date ? stored : '')
     setBody(found?.body ?? '')
     setAccomplishments(found?.frontmatter.accomplishments ?? [])
     setPlannedDraft('')
@@ -237,24 +239,8 @@ export function DiaryView(): React.JSX.Element {
 
   async function ensureToday(): Promise<void> {
     await flushIfDirty()
-    const today = todayISODate()
-    setSelected(today)
-    const existing = await window.etudes.diaryGet(today)
-    if (existing) {
-      applyEntry(existing, today)
-      await refreshList()
-      return
-    }
-    skipWatcherReload.current = true
-    const created = await window.etudes.diaryUpsert({
-      date: today,
-      title: 'Today',
-      body: '',
-      accomplishments: []
-    })
-    applyEntry(created, today)
-    setStatus('Created today')
-    await refreshList()
+    // Jump to today without creating an empty day file or junk title.
+    setSelected(todayISODate())
   }
 
   function addItem(kind: 'planned' | 'done'): void {
@@ -295,10 +281,15 @@ export function DiaryView(): React.JSX.Element {
   }
 
   const isToday = selected === todayISODate()
-  const hasEntry = entry !== null
   const planned = accomplishments.filter((item) => !isAccomplishmentDone(item))
   const done = accomplishments.filter((item) => isAccomplishmentDone(item))
   const saveHint = saving ? 'Saving…' : status
+
+  function listDayTitle(item: DiaryListItem): string {
+    const stored = item.title.trim()
+    if (!stored || stored === item.date) return formatDayLabel(item.date)
+    return stored
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
@@ -321,7 +312,7 @@ export function DiaryView(): React.JSX.Element {
         <ul className="flex gap-1 overflow-x-auto p-2 md:flex-1 md:flex-col md:overflow-auto">
           {items.length === 0 ? (
             <li className="px-2 py-3 text-sm leading-relaxed text-muted-foreground md:py-4 md:text-xs">
-              No days yet. Start with Today.
+              No days yet.
             </li>
           ) : (
             items.map((item) => (
@@ -335,7 +326,7 @@ export function DiaryView(): React.JSX.Element {
                   )}
                   onClick={() => void selectDay(item.date)}
                 >
-                  <span className="block truncate text-sm font-medium">{item.title}</span>
+                  <span className="block truncate text-sm font-medium">{listDayTitle(item)}</span>
                   <span className="mt-0.5 flex items-center justify-between gap-2">
                     <span className="font-mono text-xs text-muted-foreground md:text-[11px]">
                       {item.date}
@@ -363,7 +354,6 @@ export function DiaryView(): React.JSX.Element {
                   {' '}
                   · {selected}
                   {isToday ? ' · today' : ''}
-                  {!hasEntry && !loading ? ' · new' : ''}
                 </span>
               </p>
               <Input
@@ -416,7 +406,6 @@ export function DiaryView(): React.JSX.Element {
             draftId={plannedInputId}
             draftPlaceholder="Plan something…"
             loading={loading}
-            emptyLabel="Nothing planned"
             onDraftChange={setPlannedDraft}
             onAdd={() => addItem('planned')}
             onToggle={toggleAccomplishment}
@@ -431,7 +420,6 @@ export function DiaryView(): React.JSX.Element {
             draftId={doneInputId}
             draftPlaceholder="Log something done…"
             loading={loading}
-            emptyLabel="Nothing logged"
             doneList
             onDraftChange={setDoneDraft}
             onAdd={() => addItem('done')}
@@ -477,7 +465,6 @@ interface AccomplishmentSectionProps {
   draftId: string
   draftPlaceholder: string
   loading: boolean
-  emptyLabel: string
   doneList?: boolean
   onDraftChange: (value: string) => void
   onAdd: () => void
@@ -493,7 +480,6 @@ function AccomplishmentSection({
   draftId,
   draftPlaceholder,
   loading,
-  emptyLabel,
   doneList = false,
   onDraftChange,
   onAdd,
@@ -514,9 +500,7 @@ function AccomplishmentSection({
         ) : null}
       </div>
 
-      {items.length === 0 ? (
-        <p className="text-sm leading-relaxed text-muted-foreground">{emptyLabel}</p>
-      ) : (
+      {items.length > 0 ? (
         <ul className="space-y-1.5">
           {items.map((item) => (
             <li key={item.id} className="group flex items-start gap-2">
@@ -557,7 +541,7 @@ function AccomplishmentSection({
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <label htmlFor={draftId} className="sr-only">

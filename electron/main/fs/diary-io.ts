@@ -138,7 +138,7 @@ export function upsertDiaryEntry(input: DiaryUpsertInput): DiaryEntry {
   const frontmatter: DiaryFrontmatter = {
     id: existing?.frontmatter.id ?? date,
     date,
-    title: title.trim() || date,
+    title: title.trim(),
     tags,
     mood: existing?.frontmatter.mood ?? null,
     accomplishments: nextAccomplishments,
