@@ -41,8 +41,8 @@ export function Shell({ module, onNavigate, dataRoot, children }: ShellProps): R
               className={cn(
                 'app-no-drag cursor-pointer rounded-md px-3 py-2 text-left text-sm transition-colors',
                 module === item.id
-                  ? 'bg-card text-foreground'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  ? 'bg-muted text-foreground'
+                  : 'bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'
               )}
               onClick={() => onNavigate(item.id)}
             >
