@@ -1,12 +1,19 @@
 import {
   caloriesRelativePath,
   diaryRelativePath,
+  diarySessionRelativePath,
   tagalogResourcesDir
 } from '@/lib/paths'
 import { BROWSER_MOCK_FLAG } from '@/lib/platform'
 import { todayISODate } from '@/lib/utils'
 import type { DataChangeKind, EtudesApi, EtudesMeta, EtudesPrefs } from '@/lib/ipc'
 import type { DiaryEntry, DiaryListItem, DiaryUpsertInput } from '@/types/diary'
+import type {
+  DiarySessionCompleteInput,
+  DiarySessionDetail,
+  DiarySessionStep,
+  DiarySessionTemplate
+} from '@/types/diary-sessions'
 import type { CalorieDayLog, CalorieEntry, CalorieQuickAdd } from '@/types/calories'
 import type {
   TagalogProfile,
@@ -25,6 +32,7 @@ interface BrowserStore {
   meta: EtudesMeta | null
   diary: Record<string, DiaryEntry>
   calories: Record<string, CalorieDayLog>
+  sessions: Record<string, DiarySessionDetail>
   tagalog: {
     profile: TagalogProfile
     resources: Record<string, TagalogResource>
@@ -77,6 +85,78 @@ function emptyTagalog(): BrowserStore['tagalog'] {
   }
 }
 
+const YOGA_STEPS: DiarySessionStep[] = [
+  {
+    title: 'Arrive',
+    body: 'Sit or stand. Three breaths. Soften the jaw.'
+  },
+  {
+    title: 'Cat–cow',
+    body: 'Slow rounds; match breath to movement. ~2 min.'
+  },
+  {
+    title: 'Down dog → walk to forward fold',
+    body: 'Pedal the feet. Hang heavy. ~2 min.'
+  },
+  {
+    title: 'Close',
+    body: 'One pose of your choice. Thank yourself. Done.'
+  }
+]
+
+function seedSessions(): Record<string, DiarySessionDetail> {
+  const cleanup: DiarySessionDetail = {
+    schemaVersion: 1,
+    id: 'cleanup',
+    title: 'Cleanup',
+    emoji: null,
+    kind: 'timer',
+    modes: [{ id: 'default', kind: 'timer', label: 'Timed tidy' }],
+    durationMinutes: { default: 15, min: 10, max: 20, step: 5 },
+    completion: {
+      accomplishmentText: 'Cleanup ({minutes} min)',
+      tags: ['home']
+    },
+    enabled: true,
+    updatedAt: '2026-11-25T09:00:00-05:00',
+    path: diarySessionRelativePath('cleanup'),
+    stepsByMode: {}
+  }
+
+  const yoga: DiarySessionDetail = {
+    schemaVersion: 1,
+    id: 'yoga',
+    title: 'Yoga',
+    emoji: null,
+    kind: 'guided',
+    modes: [
+      {
+        id: 'guided',
+        kind: 'guided',
+        label: 'Guided in-app',
+        stepsFile: 'yoga.steps.md'
+      },
+      {
+        id: 'adrienne',
+        kind: 'video',
+        label: 'Yoga with Adrienne',
+        url: 'https://www.youtube.com/watch?v=v7AYKMP6rOE'
+      }
+    ],
+    durationMinutes: null,
+    completion: {
+      accomplishmentText: 'Yoga — {modeLabel}',
+      tags: ['movement']
+    },
+    enabled: true,
+    updatedAt: '2026-11-25T09:00:00-05:00',
+    path: diarySessionRelativePath('yoga'),
+    stepsByMode: { guided: YOGA_STEPS }
+  }
+
+  return { yoga, cleanup }
+}
+
 function seedStore(): BrowserStore {
   const today = todayISODate()
   const createdAt = nowIso()
@@ -120,6 +200,7 @@ function seedStore(): BrowserStore {
     meta: emptyMeta(),
     diary: { [today]: sample },
     calories: {},
+    sessions: seedSessions(),
     tagalog: {
       ...emptyTagalog(),
       resources: { [sampleResource.frontmatter.id]: sampleResource }
@@ -135,6 +216,9 @@ function loadStore(): BrowserStore {
     if (!parsed?.prefs || !parsed.diary || !parsed.calories) return seedStore()
     if (!parsed.tagalog) {
       parsed.tagalog = emptyTagalog()
+    }
+    if (!parsed.sessions || Object.keys(parsed.sessions).length === 0) {
+      parsed.sessions = seedSessions()
     }
     return parsed
   } catch {
@@ -261,6 +345,90 @@ export function createBrowserEtudesApi(): EtudesApi {
       persist()
       emit('diary')
       return entry
+    },
+
+    sessionsList: async () => {
+      if (!store.sessions) store.sessions = seedSessions()
+      const order = ['yoga', 'cleanup']
+      return Object.values(store.sessions)
+        .filter((item) => item.enabled)
+        .sort((a, b) => {
+          const ai = order.indexOf(a.id)
+          const bi = order.indexOf(b.id)
+          const ar = ai === -1 ? Number.MAX_SAFE_INTEGER : ai
+          const br = bi === -1 ? Number.MAX_SAFE_INTEGER : bi
+          if (ar !== br) return ar - br
+          return a.title.localeCompare(b.title)
+        })
+        .map((item): DiarySessionTemplate => {
+          const { stepsByMode: _steps, ...template } = item
+          return template
+        })
+    },
+
+    sessionsGet: async (id: string) => {
+      if (!store.sessions) store.sessions = seedSessions()
+      return store.sessions[id] ?? null
+    },
+
+    sessionsComplete: async (input: DiarySessionCompleteInput) => {
+      if (!store.sessions) store.sessions = seedSessions()
+      const detail = store.sessions[input.sessionId]
+      if (!detail) throw new Error(`Unknown session: ${input.sessionId}`)
+      const mode =
+        detail.modes.find((item) => item.id === input.modeId) ?? detail.modes[0]
+      if (!mode) throw new Error(`Session ${input.sessionId} has no modes`)
+
+      const modeLabel = input.modeLabel?.trim() || mode.label
+      let text = detail.completion.accomplishmentText
+        .split('{title}')
+        .join(detail.title)
+        .split('{modeLabel}')
+        .join(modeLabel)
+        .split('{minutes}')
+        .join(input.minutes != null ? String(input.minutes) : '')
+        .trim()
+      if (input.partial) text = text ? `${text} (partial)` : `${detail.title} (partial)`
+      if (!text) text = detail.title
+
+      const existing = store.diary[input.date]
+      const accomplishments = [...(existing?.frontmatter.accomplishments ?? [])]
+      accomplishments.push({
+        id: `a_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+        text,
+        source: 'session',
+        sessionId: detail.id,
+        modeId: mode.id,
+        completedAt: nowIso()
+      })
+      const tags = Array.from(
+        new Set([...(existing?.frontmatter.tags ?? []), ...(detail.completion.tags ?? [])])
+      )
+      const entry: DiaryEntry = {
+        path: diaryRelativePath(input.date),
+        date: input.date,
+        body: existing?.body ?? '',
+        frontmatter: {
+          id: existing?.frontmatter.id ?? `d_${input.date}`,
+          date: input.date,
+          title: existing?.frontmatter.title ?? 'Today',
+          tags,
+          mood: existing?.frontmatter.mood ?? null,
+          accomplishments,
+          createdAt: existing?.frontmatter.createdAt ?? nowIso(),
+          updatedAt: nowIso()
+        }
+      }
+      store.diary[input.date] = entry
+      persist()
+      emit('diary')
+      return entry
+    },
+
+    openExternal: async (url: string) => {
+      if (!/^https?:\/\//i.test(url.trim())) return false
+      window.open(url.trim(), '_blank', 'noopener,noreferrer')
+      return true
     },
 
     caloriesGetDay: async (date: string) => store.calories[date] ?? emptyCalorieDay(date),

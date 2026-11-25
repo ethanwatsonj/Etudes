@@ -5,6 +5,14 @@ export function diaryRelativePath(date: string): string {
   return `diary/entries/${y}/${m}/${date}.md`
 }
 
+export function diarySessionsDir(): string {
+  return 'diary/sessions'
+}
+
+export function diarySessionRelativePath(id: string): string {
+  return `diary/sessions/${id}.yaml`
+}
+
 export function caloriesRelativePath(date: string): string {
   const [y, m] = date.split('-')
   return `calories/logs/${y}/${m}/${date}.jsonl`

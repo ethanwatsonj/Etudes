@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IPC, type DataChangeKind, type EtudesApi } from '../../src/lib/ipc'
 import type { DiaryUpsertInput } from '../../src/types/diary'
+import type { DiarySessionCompleteInput } from '../../src/types/diary-sessions'
 import type { CalorieQuickAdd } from '../../src/types/calories'
 import type { TagalogProfile, TagalogProgressEvent, TagalogResourceInput } from '../../src/types/tagalog'
 
@@ -15,6 +16,11 @@ const api: EtudesApi = {
   diaryList: () => ipcRenderer.invoke(IPC.diaryList),
   diaryGet: (date: string) => ipcRenderer.invoke(IPC.diaryGet, date),
   diaryUpsert: (input: DiaryUpsertInput) => ipcRenderer.invoke(IPC.diaryUpsert, input),
+  sessionsList: () => ipcRenderer.invoke(IPC.sessionsList),
+  sessionsGet: (id: string) => ipcRenderer.invoke(IPC.sessionsGet, id),
+  sessionsComplete: (input: DiarySessionCompleteInput) =>
+    ipcRenderer.invoke(IPC.sessionsComplete, input),
+  openExternal: (url: string) => ipcRenderer.invoke(IPC.openExternal, url),
   caloriesGetDay: (date: string) => ipcRenderer.invoke(IPC.caloriesGetDay, date),
   caloriesAdd: (date: string, entry: CalorieQuickAdd) =>
     ipcRenderer.invoke(IPC.caloriesAdd, date, entry),

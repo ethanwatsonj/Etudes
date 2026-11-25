@@ -1,6 +1,7 @@
-import { ipcMain } from 'electron'
+import { ipcMain, shell } from 'electron'
 import { IPC } from '../../src/lib/ipc'
 import type { CalorieQuickAdd } from '../../src/types/calories'
+import type { DiarySessionCompleteInput } from '../../src/types/diary-sessions'
 import type { TagalogProfile, TagalogProgressEvent, TagalogResourceInput } from '../../src/types/tagalog'
 import {
   ensureSchema,
@@ -13,6 +14,11 @@ import {
   setDataRoot
 } from './fs/data-root'
 import { getDiaryEntry, listDiaryEntries, upsertDiaryEntry } from './fs/diary-io'
+import {
+  completeDiarySession,
+  getDiarySession,
+  listDiarySessions
+} from './fs/diary-sessions-io'
 import { addCalorieEntry, deleteCalorieEntry, getCalorieDay } from './fs/calories-io'
 import {
   appendTagalogProgress,
@@ -69,6 +75,17 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.diaryUpsert, (_e, input: Parameters<typeof upsertDiaryEntry>[0]) =>
     upsertDiaryEntry(input)
   )
+
+  ipcMain.handle(IPC.sessionsList, () => listDiarySessions())
+  ipcMain.handle(IPC.sessionsGet, (_e, id: string) => getDiarySession(id))
+  ipcMain.handle(IPC.sessionsComplete, (_e, input: DiarySessionCompleteInput) =>
+    completeDiarySession(input)
+  )
+  ipcMain.handle(IPC.openExternal, async (_e, url: string) => {
+    if (typeof url !== 'string' || !/^https?:\/\//i.test(url.trim())) return false
+    await shell.openExternal(url.trim())
+    return true
+  })
 
   ipcMain.handle(IPC.caloriesGetDay, (_e, date: string) => getCalorieDay(date))
   ipcMain.handle(IPC.caloriesAdd, (_e, date: string, entry: CalorieQuickAdd) =>

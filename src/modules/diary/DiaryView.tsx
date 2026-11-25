@@ -4,6 +4,8 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn, todayISODate } from '@/lib/utils'
 import type { DiaryAccomplishment, DiaryEntry, DiaryListItem } from '@/types/diary'
+import type { DiarySessionDetail, DiarySessionTemplate } from '@/types/diary-sessions'
+import { SessionRunner } from './SessionRunner'
 
 function formatDayLabel(date: string): string {
   const [y, m, d] = date.split('-').map(Number)
@@ -32,12 +34,24 @@ export function DiaryView(): React.JSX.Element {
   const [dirty, setDirty] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [sessions, setSessions] = useState<DiarySessionTemplate[]>([])
+  const [activeSession, setActiveSession] = useState<DiarySessionDetail | null>(null)
+  const [startingSessionId, setStartingSessionId] = useState<string | null>(null)
   const draftInputId = useId()
   const skipWatcherReload = useRef(false)
 
   const refreshList = useCallback(async () => {
     const list = await window.etudes.diaryList()
     setItems(list)
+  }, [])
+
+  const refreshSessions = useCallback(async () => {
+    try {
+      const list = await window.etudes.sessionsList()
+      setSessions(list)
+    } catch {
+      setSessions([])
+    }
   }, [])
 
   const applyEntry = useCallback((found: DiaryEntry | null, date: string) => {
@@ -65,20 +79,47 @@ export function DiaryView(): React.JSX.Element {
 
   useEffect(() => {
     void refreshList()
+    void refreshSessions()
     void loadEntry(selected)
-  }, [refreshList, loadEntry, selected])
+  }, [refreshList, refreshSessions, loadEntry, selected])
 
   useEffect(() => {
     return window.etudes.onDataChanged((payload) => {
       if (payload.kind !== 'diary') return
       void refreshList()
+      void refreshSessions()
       if (skipWatcherReload.current) {
         skipWatcherReload.current = false
         return
       }
       if (!dirty) void loadEntry(selected)
     })
-  }, [refreshList, loadEntry, selected, dirty])
+  }, [refreshList, refreshSessions, loadEntry, selected, dirty])
+
+  async function startSession(template: DiarySessionTemplate): Promise<void> {
+    setStartingSessionId(template.id)
+    setStatus(null)
+    try {
+      const detail = await window.etudes.sessionsGet(template.id)
+      if (!detail) {
+        setStatus('Session not found')
+        return
+      }
+      setActiveSession(detail)
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Could not start session')
+    } finally {
+      setStartingSessionId(null)
+    }
+  }
+
+  function handleSessionCompleted(entry: DiaryEntry): void {
+    skipWatcherReload.current = true
+    applyEntry(entry, selected)
+    setActiveSession(null)
+    setStatus('Logged to day')
+    void refreshList()
+  }
 
   function markDirty(): void {
     setDirty(true)
@@ -236,6 +277,37 @@ export function DiaryView(): React.JSX.Element {
           <section className="space-y-3">
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Sessions
+              </h2>
+              <span className="text-[11px] text-muted-foreground">
+                {sessions.length === 0 ? 'None yet' : 'Launch & log'}
+              </span>
+            </div>
+            {sessions.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Session templates appear under diary/sessions/ in your data folder.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {sessions.map((session) => (
+                  <Button
+                    key={session.id}
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={loading || startingSessionId === session.id}
+                    onClick={() => void startSession(session)}
+                  >
+                    {startingSessionId === session.id ? 'Opening…' : session.title}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="space-y-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Accomplishments
               </h2>
               <span className="text-[11px] text-muted-foreground">
@@ -318,6 +390,15 @@ export function DiaryView(): React.JSX.Element {
           </section>
         </div>
       </div>
+
+      {activeSession ? (
+        <SessionRunner
+          date={selected}
+          session={activeSession}
+          onClose={() => setActiveSession(null)}
+          onCompleted={handleSessionCompleted}
+        />
+      ) : null}
     </div>
   )
 }

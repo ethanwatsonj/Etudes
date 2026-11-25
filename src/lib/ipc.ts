@@ -1,4 +1,9 @@
 import type { DiaryEntry, DiaryListItem, DiaryUpsertInput } from '../types/diary'
+import type {
+  DiarySessionCompleteInput,
+  DiarySessionDetail,
+  DiarySessionTemplate
+} from '../types/diary-sessions'
 import type { CalorieDayLog, CalorieQuickAdd } from '../types/calories'
 import type {
   TagalogProfile,
@@ -33,6 +38,10 @@ export interface EtudesApi {
   diaryList: () => Promise<DiaryListItem[]>
   diaryGet: (date: string) => Promise<DiaryEntry | null>
   diaryUpsert: (input: DiaryUpsertInput) => Promise<DiaryEntry>
+  sessionsList: () => Promise<DiarySessionTemplate[]>
+  sessionsGet: (id: string) => Promise<DiarySessionDetail | null>
+  sessionsComplete: (input: DiarySessionCompleteInput) => Promise<DiaryEntry>
+  openExternal: (url: string) => Promise<boolean>
   caloriesGetDay: (date: string) => Promise<CalorieDayLog>
   caloriesAdd: (date: string, entry: CalorieQuickAdd) => Promise<CalorieDayLog>
   caloriesDelete: (date: string, id: string) => Promise<CalorieDayLog>
@@ -58,6 +67,10 @@ export const IPC = {
   diaryList: 'diary:list',
   diaryGet: 'diary:get',
   diaryUpsert: 'diary:upsert',
+  sessionsList: 'sessions:list',
+  sessionsGet: 'sessions:get',
+  sessionsComplete: 'sessions:complete',
+  openExternal: 'shell:open-external',
   caloriesGetDay: 'calories:get-day',
   caloriesAdd: 'calories:add',
   caloriesDelete: 'calories:delete',

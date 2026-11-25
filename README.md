@@ -47,7 +47,9 @@ On first launch in Electron, pick a folder (suggested: `~/Library/Mobile Documen
 ```text
 {dataRoot}/
 ├── .etudes/meta.json
-├── diary/entries/YYYY/MM/YYYY-MM-DD.md
+├── diary/
+│   ├── entries/YYYY/MM/YYYY-MM-DD.md
+│   └── sessions/          # Cleanup / Yoga templates (YAML + guided MD)
 ├── calories/logs/YYYY/MM/YYYY-MM-DD.jsonl
 └── tagalog/
     ├── profile.yaml
@@ -58,7 +60,7 @@ On first launch in Electron, pick a folder (suggested: `~/Library/Mobile Documen
     └── sessions/YYYY/MM/YYYY-MM-DD.md
 ```
 
-- Diary: Markdown with YAML frontmatter (`title`, `accomplishments[]`, notes body)  
+- Diary: Markdown with YAML frontmatter (`title`, `accomplishments[]`, notes body); session launchers under `diary/sessions/` log back into the day  
 - Calories: JSONL (one object per line) — stub UI only; full calorie work is later  
 - Tagalog: profile + resources + practice stubs (reading / flashcards / conversation); tutor/voice hooks are no-ops until secrets land
 
