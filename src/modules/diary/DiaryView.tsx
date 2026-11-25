@@ -457,14 +457,14 @@ export function DiaryView(): React.JSX.Element {
           'border-b md:border-b-0 md:border-r'
         )}
       >
-        <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
-          <h2 className="text-[15px] font-semibold tracking-tight">Accomplishments</h2>
-          {saveHint ? (
-            <span className="text-[11px] text-muted-foreground">{saveHint}</span>
-          ) : null}
-        </div>
-
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-3.5 py-4">
+          <div className="flex items-baseline justify-between gap-2 px-0.5">
+            <h2 className="text-[15px] font-normal tracking-tight">Accomplishments</h2>
+            {saveHint ? (
+              <span className="text-[11px] text-muted-foreground">{saveHint}</span>
+            ) : null}
+          </div>
+
           <div className="rounded-2xl bg-card px-3 py-2.5 ring-1 ring-border/50">
             <div className="flex items-center gap-1.5">
               <Input
@@ -529,9 +529,6 @@ export function DiaryView(): React.JSX.Element {
           {!selected ? (
             <div className="flex w-full flex-col gap-2 pt-8">
               <p className="text-sm text-muted-foreground">Select an item</p>
-              <p className="text-[13px] text-muted-foreground/80">
-                Pick Yoga, Cleanup, or another how-to here after you select something on the left.
-              </p>
             </div>
           ) : (
             <SelectedDetail
@@ -714,10 +711,10 @@ function AccomplishmentSection({
       {items.length === 0 ? (
         doneList ? (
           <div className="flex min-h-[4.5rem] items-center justify-center rounded-2xl border border-dashed border-border/80 px-4 py-5">
-            <p className="text-center text-[13px] text-muted-foreground/75">{emptyHint}</p>
+            <p className="text-center text-sm text-muted-foreground">{emptyHint}</p>
           </div>
         ) : (
-          <p className="px-0.5 text-[13px] text-muted-foreground/70">{emptyHint}</p>
+          <p className="px-0.5 text-sm text-muted-foreground">{emptyHint}</p>
         )
       ) : (
         <ul className="space-y-2">
