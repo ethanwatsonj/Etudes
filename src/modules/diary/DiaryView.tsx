@@ -756,7 +756,20 @@ function AccomplishmentSection({
       </div>
 
       {items.length === 0 ? (
-        <p className="px-0.5 text-[13px] leading-relaxed text-muted-foreground/70">{emptyHint}</p>
+        doneList ? (
+          <div
+            className={cn(
+              'flex min-h-[4.5rem] items-center justify-center rounded-2xl px-4 py-5',
+              'border border-dashed border-border/80 bg-transparent'
+            )}
+          >
+            <p className="text-center text-[13px] leading-relaxed text-muted-foreground/75">
+              {emptyHint}
+            </p>
+          </div>
+        ) : (
+          <p className="px-0.5 text-[13px] leading-relaxed text-muted-foreground/70">{emptyHint}</p>
+        )
       ) : (
         <ul className="space-y-2">
           {items.map((item, index) => {
