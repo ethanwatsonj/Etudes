@@ -1,65 +1,114 @@
+import type { LucideIcon } from 'lucide-react'
+import { Flame, Languages, Settings, Trophy } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { isElectron, TRAFFIC_LIGHT_PAD_LEFT } from '@/lib/platform'
+import { isElectron } from '@/lib/platform'
+
+/** Vertical clearance so rail icons sit below macOS traffic lights (hiddenInset). */
+const TRAFFIC_LIGHT_PAD_TOP = 36
 
 export type ShellModule = 'diary' | 'calories' | 'tagalog' | 'settings'
 
 interface ShellProps {
   module: ShellModule
   onNavigate: (module: ShellModule) => void
-  dataRoot: string
   children: React.ReactNode
 }
 
-const NAV: { id: ShellModule; label: string }[] = [
-  { id: 'diary', label: 'Accomplishments' },
-  { id: 'calories', label: 'Calories' },
-  { id: 'tagalog', label: 'Tagalog' },
-  { id: 'settings', label: 'Settings' }
+const PRIMARY_NAV: { id: Exclude<ShellModule, 'settings'>; label: string; Icon: LucideIcon }[] = [
+  { id: 'diary', label: 'Accomplishments', Icon: Trophy },
+  { id: 'calories', label: 'Calories', Icon: Flame },
+  { id: 'tagalog', label: 'Tagalog', Icon: Languages }
 ]
 
-export function Shell({ module, onNavigate, dataRoot, children }: ShellProps): React.JSX.Element {
+const SETTINGS_NAV = { id: 'settings' as const, label: 'Settings', Icon: Settings }
+
+/** Narrow Interfere-style spaces rail (~52px). */
+const RAIL_WIDTH = 52
+
+export function Shell({ module, onNavigate, children }: ShellProps): React.JSX.Element {
   const electron = isElectron()
 
   return (
     <div className="flex h-full bg-background text-foreground">
-      <aside className="flex w-52 shrink-0 flex-col border-r border-border bg-secondary">
-        {/* Electron-only drag/traffic-light strip — no brand label; collapsed on web */}
-        {electron ? (
-          <div
-            className="app-drag h-10 shrink-0"
-            style={{ paddingLeft: TRAFFIC_LIGHT_PAD_LEFT }}
-            aria-hidden
-          />
-        ) : null}
-        <nav className="flex flex-1 flex-col gap-1 p-2">
-          {NAV.map((item) => (
-            <button
+      <aside
+        className={cn(
+          'flex shrink-0 flex-col border-r border-border bg-secondary',
+          electron && 'app-drag'
+        )}
+        style={{ width: RAIL_WIDTH }}
+        aria-label="Spaces"
+      >
+        {/*
+          Traffic-light clearance is top padding on the rail itself (drag chrome),
+          not a separate empty title strip. Web: no drag / no inset waste.
+        */}
+        <nav
+          className="flex flex-1 flex-col items-center gap-1 px-1.5 pb-2"
+          style={{ paddingTop: electron ? TRAFFIC_LIGHT_PAD_TOP : 8 }}
+        >
+          {PRIMARY_NAV.map((item) => (
+            <SpaceButton
               key={item.id}
-              type="button"
-              className={cn(
-                'app-no-drag cursor-pointer rounded-md px-3 py-2 text-left text-sm transition-colors',
-                module === item.id
-                  ? 'bg-muted text-foreground'
-                  : 'bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'
-              )}
+              label={item.label}
+              Icon={item.Icon}
+              active={module === item.id}
               onClick={() => onNavigate(item.id)}
-            >
-              {item.label}
-            </button>
+            />
           ))}
+          <div className="flex-1" aria-hidden />
+          <SpaceButton
+            label={SETTINGS_NAV.label}
+            Icon={SETTINGS_NAV.Icon}
+            active={module === SETTINGS_NAV.id}
+            onClick={() => onNavigate(SETTINGS_NAV.id)}
+          />
         </nav>
-        <div className="border-t border-border p-3">
-          <p className="truncate font-mono text-[10px] text-muted-foreground" title={dataRoot}>
-            {dataRoot}
-          </p>
-        </div>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col">
-        {/* Titlebar drag only in Electron; empty strip is wasted space in browser annotate */}
-        {electron ? <div className="app-drag h-10 shrink-0 border-b border-border" aria-hidden /> : null}
         <div className="min-h-0 flex-1 overflow-auto">{children}</div>
       </main>
+    </div>
+  )
+}
+
+interface SpaceButtonProps {
+  label: string
+  Icon: LucideIcon
+  active: boolean
+  onClick: () => void
+}
+
+function SpaceButton({ label, Icon, active, onClick }: SpaceButtonProps): React.JSX.Element {
+  return (
+    <div className="group relative flex w-full justify-center">
+      <button
+        type="button"
+        aria-label={label}
+        aria-current={active ? 'page' : undefined}
+        title={label}
+        className={cn(
+          'app-no-drag peer flex size-9 cursor-pointer items-center justify-center rounded-md transition-colors',
+          active
+            ? 'bg-muted text-foreground'
+            : 'bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+        )}
+        onClick={onClick}
+      >
+        <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
+      </button>
+      <span
+        role="tooltip"
+        className={cn(
+          'pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2',
+          'whitespace-nowrap rounded-md border border-border bg-card px-2 py-1',
+          'text-[11px] font-medium text-foreground shadow-sm',
+          'opacity-0 transition-opacity duration-100',
+          'group-hover:opacity-100 peer-focus-visible:opacity-100'
+        )}
+      >
+        {label}
+      </span>
     </div>
   )
 }

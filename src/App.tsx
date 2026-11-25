@@ -102,7 +102,7 @@ export default function App(): React.JSX.Element {
   }
 
   return (
-    <Shell module={module} onNavigate={setModule} dataRoot={boot.dataRoot}>
+    <Shell module={module} onNavigate={setModule}>
       {module === 'diary' ? <DiaryView /> : null}
       {module === 'calories' ? <CaloriesView /> : null}
       {module === 'tagalog' ? <TagalogView /> : null}
