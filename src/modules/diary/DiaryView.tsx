@@ -307,23 +307,34 @@ export function DiaryView(): React.JSX.Element {
     markDirty()
   }
 
-  function planSession(session: DiarySessionTemplate): void {
-    const existing = accomplishments.find(
-      (item) => !isAccomplishmentDone(item) && item.sessionId === session.id
+  /** Attach Yoga/Cleanup/etc. to the selected left item (lives in the detail pane). */
+  function attachSessionToSelected(session: DiarySessionTemplate): void {
+    if (!selectedId) return
+    setAccomplishments((prev) =>
+      prev.map((item) => {
+        if (item.id !== selectedId) return item
+        const text = item.text.trim() || session.title
+        return {
+          ...item,
+          text,
+          source: 'session',
+          sessionId: session.id
+        }
+      })
     )
-    if (existing) {
-      setSelectedId(existing.id)
-      return
-    }
-    const next: DiaryAccomplishment = {
-      id: newAccomplishmentId(),
-      text: session.title,
-      done: false,
-      source: 'session',
-      sessionId: session.id
-    }
-    setAccomplishments((prev) => [...prev, next])
-    setSelectedId(next.id)
+    markDirty()
+  }
+
+  function clearSessionFromSelected(): void {
+    if (!selectedId) return
+    setAccomplishments((prev) =>
+      prev.map((item) => {
+        if (item.id !== selectedId) return item
+        const { sessionId: _s, source: _src, modeId: _m, ...rest } = item
+        return rest
+      })
+    )
+    setDetailSession(null)
     markDirty()
   }
 
@@ -413,17 +424,20 @@ export function DiaryView(): React.JSX.Element {
   const planned = accomplishments.filter((item) => !isAccomplishmentDone(item))
   const done = accomplishments.filter((item) => isAccomplishmentDone(item))
   const saveHint = saving ? 'Saving…' : status
-  const unplannedSessions = sessions.filter(
-    (session) => !planned.some((item) => item.sessionId === session.id)
-  )
 
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-col md:flex-row">
+    <div
+      className={cn(
+        'grid h-full w-full min-h-0 min-w-0 grid-cols-1',
+        // minmax(0,1fr) prevents the classic flex/grid shrink that stacked words vertically
+        'md:grid-cols-[24rem_minmax(0,1fr)]'
+      )}
+    >
       {/* Left: planned / done items */}
       <aside
         className={cn(
-          'flex min-h-0 w-full shrink-0 flex-col border-border bg-secondary/30',
-          'border-b md:h-full md:w-96 md:border-b-0 md:border-r'
+          'flex min-h-0 min-w-0 flex-col border-border bg-secondary/30',
+          'border-b md:border-b-0 md:border-r'
         )}
       >
         <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
@@ -453,7 +467,7 @@ export function DiaryView(): React.JSX.Element {
                   }
                 }}
                 placeholder="Something to do…"
-                className="h-9 flex-1 border-0 bg-transparent px-0 text-[13.5px] shadow-none focus-visible:ring-0"
+                className="h-9 min-w-0 flex-1 border-0 bg-transparent px-0 text-[13.5px] shadow-none focus-visible:ring-0"
                 disabled={loading}
               />
               <Button
@@ -468,25 +482,6 @@ export function DiaryView(): React.JSX.Element {
                 <Plus className="size-4" aria-hidden />
               </Button>
             </div>
-            {unplannedSessions.length > 0 ? (
-              <div className="mt-2 flex flex-wrap gap-1.5 border-t border-border/50 pt-2">
-                {unplannedSessions.map((session) => {
-                  const KindGlyph = sessionKindIcon(session.kind)
-                  return (
-                    <button
-                      key={session.id}
-                      type="button"
-                      className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg bg-muted/60 px-2 text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
-                      onClick={() => planSession(session)}
-                      disabled={loading}
-                    >
-                      <KindGlyph className="size-3" strokeWidth={1.75} aria-hidden />
-                      {session.title}
-                    </button>
-                  )
-                })}
-              </div>
-            ) : null}
           </div>
 
           <AccomplishmentSection
@@ -518,14 +513,14 @@ export function DiaryView(): React.JSX.Element {
         </div>
       </aside>
 
-      {/* Right: detail of selected left item — must keep min-w-0 or flex shrink collapses copy */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col self-stretch">
-        <div className="box-border flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-auto px-5 py-6 md:px-8 md:py-8">
+      {/* Right: detail of selected left item */}
+      <section className="flex min-h-0 min-w-0 flex-col overflow-auto">
+        <div className="box-border w-full min-w-0 flex-1 px-5 py-6 md:px-8 md:py-8">
           {!selected ? (
-            <div className="flex w-full flex-1 flex-col items-start justify-center gap-2">
+            <div className="flex w-full flex-col gap-2 pt-8">
               <p className="text-sm text-muted-foreground">Select an item</p>
-              <p className="max-w-md text-[13px] text-muted-foreground/80">
-                Timer, video, or a link shows here for that accomplishment.
+              <p className="text-[13px] text-muted-foreground/80">
+                Pick Yoga, Cleanup, or another how-to here after you select something on the left.
               </p>
             </div>
           ) : (
@@ -533,13 +528,16 @@ export function DiaryView(): React.JSX.Element {
               item={selected}
               session={detailSession}
               sessionLoading={detailLoading}
+              sessions={sessions}
               starting={starting}
+              onAttachSession={attachSessionToSelected}
+              onClearSession={clearSessionFromSelected}
               onStartMode={(mode) => void startMode(mode)}
               onToggle={() => toggleAccomplishment(selected.id)}
             />
           )}
         </div>
-      </div>
+      </section>
 
       {activeSession
         ? createPortal(
@@ -565,46 +563,59 @@ function SelectedDetail({
   item,
   session,
   sessionLoading,
+  sessions,
   starting,
+  onAttachSession,
+  onClearSession,
   onStartMode,
   onToggle
 }: {
   item: DiaryAccomplishment
   session: DiarySessionDetail | null
   sessionLoading: boolean
+  sessions: DiarySessionTemplate[]
   starting: boolean
+  onAttachSession: (session: DiarySessionTemplate) => void
+  onClearSession: () => void
   onStartMode: (mode: DiarySessionMode) => void
   onToggle: () => void
 }): React.JSX.Element {
   const done = isAccomplishmentDone(item)
 
   return (
-    <div className="flex w-full min-w-0 max-w-none flex-col gap-6">
-      <div className="w-full min-w-0 space-y-2">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-          {done ? 'Done' : 'Planned'}
-        </p>
-        <h2 className="w-full min-w-0 text-2xl font-semibold tracking-tight break-words">
-          {item.text}
-        </h2>
-      </div>
+    <div className="flex w-full min-w-0 flex-col gap-6" style={{ width: '100%', maxWidth: '100%' }}>
+      <h2
+        className="text-2xl font-semibold tracking-tight text-foreground"
+        style={{ width: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere' }}
+      >
+        {item.text}
+      </h2>
 
       {item.sessionId ? (
         sessionLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : session ? (
-          <section className="w-full min-w-0 space-y-3">
-            <p className="text-[12px] font-medium text-muted-foreground">How</p>
-            <ul className="w-full space-y-2">
+          <section className="w-full space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[12px] font-medium text-muted-foreground">How</p>
+              <button
+                type="button"
+                className="cursor-pointer text-[12px] text-muted-foreground hover:text-foreground"
+                onClick={onClearSession}
+              >
+                Change type
+              </button>
+            </div>
+            <ul className="flex w-full flex-col gap-2">
               {session.modes.map((mode) => {
                 const KindGlyph = sessionKindIcon(mode.kind)
                 return (
-                  <li key={mode.id} className="w-full min-w-0">
+                  <li key={mode.id} className="w-full">
                     <button
                       type="button"
                       disabled={starting}
                       className={cn(
-                        'flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-border',
+                        'flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border',
                         'bg-card px-4 py-3.5 text-left transition-colors hover:bg-muted/40',
                         'disabled:cursor-not-allowed disabled:opacity-60'
                       )}
@@ -613,9 +624,9 @@ function SelectedDetail({
                       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#8ECCFA]/20">
                         <KindGlyph className="size-4" strokeWidth={1.75} aria-hidden />
                       </span>
-                      <span className="min-w-0 flex-1 overflow-hidden">
-                        <span className="block truncate text-[15px] font-medium">{mode.label}</span>
-                        <span className="block truncate text-[12px] text-muted-foreground">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[15px] font-medium">{mode.label}</span>
+                        <span className="block text-[12px] text-muted-foreground">
                           {modeKindLabel(mode.kind)}
                           {mode.url ? ` · ${mode.url.replace(/^https?:\/\//, '')}` : ''}
                         </span>
@@ -627,12 +638,45 @@ function SelectedDetail({
             </ul>
           </section>
         ) : (
-          <p className="w-full text-sm text-muted-foreground">Session template missing for this item.</p>
+          <p className="text-sm text-muted-foreground">Session template missing for this item.</p>
         )
       ) : (
-        <p className="w-full max-w-xl text-sm leading-relaxed text-muted-foreground">
-          Free note — check it off when you’re done, or plan Cleanup / Yoga from the left.
-        </p>
+        <section className="w-full space-y-3">
+          <p className="text-[12px] font-medium text-muted-foreground">Type</p>
+          {sessions.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No session templates yet — check diary/sessions/ in your data folder.
+            </p>
+          ) : (
+            <ul className="flex w-full flex-col gap-2">
+              {sessions.map((template) => {
+                const KindGlyph = sessionKindIcon(template.kind)
+                return (
+                  <li key={template.id} className="w-full">
+                    <button
+                      type="button"
+                      className={cn(
+                        'flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border',
+                        'bg-card px-4 py-3.5 text-left transition-colors hover:bg-muted/40'
+                      )}
+                      onClick={() => onAttachSession(template)}
+                    >
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#8ECCFA]/20">
+                        <KindGlyph className="size-4" strokeWidth={1.75} aria-hidden />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[15px] font-medium">{template.title}</span>
+                        <span className="block text-[12px] text-muted-foreground">
+                          {modeKindLabel(template.kind)}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
       )}
 
       <div className="flex w-full flex-wrap gap-2 border-t border-border/60 pt-4">
