@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Check, Plus, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -12,6 +12,33 @@ import {
 } from '@/types/diary'
 import type { DiarySessionDetail, DiarySessionTemplate } from '@/types/diary-sessions'
 import { SessionRunner } from './SessionRunner'
+
+/** Swap two same-list items (planned or done) by id; no-op at edges. */
+function moveWithinDoneState(
+  items: DiaryAccomplishment[],
+  id: string,
+  direction: 'up' | 'down',
+  wantDone: boolean
+): DiaryAccomplishment[] {
+  const matches = (item: DiaryAccomplishment): boolean => isAccomplishmentDone(item) === wantDone
+  const ids = items.filter(matches).map((item) => item.id)
+  const index = ids.indexOf(id)
+  if (index < 0) return items
+  const swapIndex = direction === 'up' ? index - 1 : index + 1
+  if (swapIndex < 0 || swapIndex >= ids.length) return items
+
+  const fromId = ids[index]
+  const toId = ids[swapIndex]
+  const fromPos = items.findIndex((item) => item.id === fromId)
+  const toPos = items.findIndex((item) => item.id === toId)
+  if (fromPos < 0 || toPos < 0) return items
+
+  const next = [...items]
+  const tmp = next[fromPos]
+  next[fromPos] = next[toPos]
+  next[toPos] = tmp
+  return next
+}
 
 function formatDayLabel(date: string): string {
   const [y, m, d] = date.split('-').map(Number)
@@ -280,6 +307,11 @@ export function DiaryView(): React.JSX.Element {
     markDirty()
   }
 
+  function moveAccomplishment(id: string, direction: 'up' | 'down', wantDone: boolean): void {
+    setAccomplishments((prev) => moveWithinDoneState(prev, id, direction, wantDone))
+    markDirty()
+  }
+
   const isToday = selected === todayISODate()
   const planned = accomplishments.filter((item) => !isAccomplishmentDone(item))
   const done = accomplishments.filter((item) => isAccomplishmentDone(item))
@@ -410,6 +442,7 @@ export function DiaryView(): React.JSX.Element {
             onAdd={() => addItem('planned')}
             onToggle={toggleAccomplishment}
             onUpdate={updateAccomplishment}
+            onMove={(id, direction) => moveAccomplishment(id, direction, false)}
             onRemove={removeAccomplishment}
           />
 
@@ -425,6 +458,7 @@ export function DiaryView(): React.JSX.Element {
             onAdd={() => addItem('done')}
             onToggle={toggleAccomplishment}
             onUpdate={updateAccomplishment}
+            onMove={(id, direction) => moveAccomplishment(id, direction, true)}
             onRemove={removeAccomplishment}
           />
 
@@ -470,6 +504,7 @@ interface AccomplishmentSectionProps {
   onAdd: () => void
   onToggle: (id: string) => void
   onUpdate: (id: string, text: string) => void
+  onMove: (id: string, direction: 'up' | 'down') => void
   onRemove: (id: string) => void
 }
 
@@ -485,6 +520,7 @@ function AccomplishmentSection({
   onAdd,
   onToggle,
   onUpdate,
+  onMove,
   onRemove
 }: AccomplishmentSectionProps): React.JSX.Element {
   return (
@@ -501,45 +537,84 @@ function AccomplishmentSection({
       </div>
 
       {items.length > 0 ? (
-        <ul className="space-y-1.5">
-          {items.map((item) => (
-            <li key={item.id} className="group flex items-start gap-2">
-              <button
-                type="button"
-                className={cn(
-                  'mt-1.5 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[5px] border transition-colors',
-                  doneList
-                    ? 'border-foreground/80 bg-foreground text-background'
-                    : 'border-border bg-card hover:border-foreground/40'
-                )}
-                onClick={() => onToggle(item.id)}
-                disabled={loading}
-                aria-label={doneList ? 'Mark planned' : 'Mark done'}
+        <ul className="space-y-1">
+          {items.map((item, index) => {
+            const canMoveUp = index > 0
+            const canMoveDown = index < items.length - 1
+            return (
+              <li
+                key={item.id}
+                className="group flex items-start gap-2 rounded-md px-0.5 py-0.5 transition-colors hover:bg-muted/40"
               >
-                {doneList ? <Check className="size-3.5" strokeWidth={2.5} aria-hidden /> : null}
-              </button>
-              <Input
-                value={item.text}
-                onChange={(e) => onUpdate(item.id, e.target.value)}
-                className={cn(
-                  'h-11 flex-1 border-0 bg-transparent px-0 text-base shadow-none focus-visible:ring-0 md:h-9 md:text-[13px]',
-                  doneList && 'text-muted-foreground line-through decoration-foreground/25'
-                )}
-                disabled={loading}
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="mt-0.5 size-9 shrink-0 p-0 text-muted-foreground opacity-70 hover:opacity-100 md:size-8 md:opacity-0 md:group-hover:opacity-100"
-                onClick={() => onRemove(item.id)}
-                disabled={loading}
-                aria-label="Remove"
-              >
-                <X className="size-4" aria-hidden />
-              </Button>
-            </li>
-          ))}
+                <button
+                  type="button"
+                  className={cn(
+                    'mt-1.5 flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-[5px] border-2 transition-colors',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
+                    doneList
+                      ? 'border-foreground bg-foreground text-background'
+                      : 'border-muted-foreground/40 bg-card hover:border-foreground/55'
+                  )}
+                  onClick={() => onToggle(item.id)}
+                  disabled={loading}
+                  aria-checked={doneList}
+                  aria-label={doneList ? 'Mark planned' : 'Mark done'}
+                  role="checkbox"
+                >
+                  {doneList ? <Check className="size-3" strokeWidth={3} aria-hidden /> : null}
+                </button>
+                <Input
+                  value={item.text}
+                  onChange={(e) => onUpdate(item.id, e.target.value)}
+                  className={cn(
+                    'h-11 flex-1 border-0 bg-transparent px-0 text-base shadow-none focus-visible:ring-0 md:h-9 md:text-[13px]',
+                    doneList && 'text-muted-foreground line-through decoration-foreground/25'
+                  )}
+                  disabled={loading}
+                />
+                <div
+                  className={cn(
+                    'mt-0.5 flex shrink-0 items-center gap-0.5',
+                    'opacity-100 md:opacity-0 md:transition-opacity md:group-focus-within:opacity-100 md:group-hover:opacity-100'
+                  )}
+                >
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="size-8 p-0 text-muted-foreground hover:text-foreground md:size-7"
+                    onClick={() => onMove(item.id, 'up')}
+                    disabled={loading || !canMoveUp}
+                    aria-label="Move up"
+                  >
+                    <ChevronUp className="size-3.5" aria-hidden />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="size-8 p-0 text-muted-foreground hover:text-foreground md:size-7"
+                    onClick={() => onMove(item.id, 'down')}
+                    disabled={loading || !canMoveDown}
+                    aria-label="Move down"
+                  >
+                    <ChevronDown className="size-3.5" aria-hidden />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="size-8 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive md:size-7"
+                    onClick={() => onRemove(item.id)}
+                    disabled={loading}
+                    aria-label="Delete"
+                  >
+                    <Trash2 className="size-3.5" aria-hidden />
+                  </Button>
+                </div>
+              </li>
+            )
+          })}
         </ul>
       ) : null}
 
