@@ -1,5 +1,13 @@
 import type { DiaryEntry, DiaryListItem, DiaryUpsertInput } from '../types/diary'
 import type { CalorieDayLog, CalorieQuickAdd } from '../types/calories'
+import type {
+  TagalogProfile,
+  TagalogProgressEvent,
+  TagalogReading,
+  TagalogResource,
+  TagalogResourceInput,
+  TagalogVocabCard
+} from '../types/tagalog'
 
 export interface EtudesMeta {
   schemaVersion: number
@@ -11,6 +19,8 @@ export interface EtudesMeta {
 export interface EtudesPrefs {
   dataRoot: string | null
 }
+
+export type DataChangeKind = 'diary' | 'calories' | 'tagalog' | 'meta'
 
 export interface EtudesApi {
   prefsGet: () => Promise<EtudesPrefs>
@@ -26,7 +36,15 @@ export interface EtudesApi {
   caloriesGetDay: (date: string) => Promise<CalorieDayLog>
   caloriesAdd: (date: string, entry: CalorieQuickAdd) => Promise<CalorieDayLog>
   caloriesDelete: (date: string, id: string) => Promise<CalorieDayLog>
-  onDataChanged: (cb: (payload: { kind: 'diary' | 'calories' | 'meta' }) => void) => () => void
+  tagalogGetProfile: () => Promise<TagalogProfile>
+  tagalogSaveProfile: (input: Partial<TagalogProfile>) => Promise<TagalogProfile>
+  tagalogListResources: () => Promise<TagalogResource[]>
+  tagalogUpsertResource: (input: TagalogResourceInput) => Promise<TagalogResource>
+  tagalogListCards: () => Promise<TagalogVocabCard[]>
+  tagalogListReading: () => Promise<TagalogReading[]>
+  tagalogListProgress: (limit?: number) => Promise<TagalogProgressEvent[]>
+  tagalogAppendProgress: (event: TagalogProgressEvent) => Promise<TagalogProgressEvent>
+  onDataChanged: (cb: (payload: { kind: DataChangeKind }) => void) => () => void
 }
 
 export const IPC = {
@@ -43,5 +61,13 @@ export const IPC = {
   caloriesGetDay: 'calories:get-day',
   caloriesAdd: 'calories:add',
   caloriesDelete: 'calories:delete',
+  tagalogGetProfile: 'tagalog:get-profile',
+  tagalogSaveProfile: 'tagalog:save-profile',
+  tagalogListResources: 'tagalog:list-resources',
+  tagalogUpsertResource: 'tagalog:upsert-resource',
+  tagalogListCards: 'tagalog:list-cards',
+  tagalogListReading: 'tagalog:list-reading',
+  tagalogListProgress: 'tagalog:list-progress',
+  tagalogAppendProgress: 'tagalog:append-progress',
   dataChanged: 'data:changed'
 } as const

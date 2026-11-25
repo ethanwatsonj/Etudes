@@ -1,6 +1,6 @@
 # Etudes
 
-Personal productivity desktop app for macOS (Electron). V1 modules: accomplishment diary + calorie tracker. Data lives as editable files under a folder you choose (typically iCloud Drive).
+Personal productivity desktop app for macOS (Electron). V1 modules: accomplishment diary, calorie tracker, and Tagalog learning stubs. Data lives as editable files under a folder you choose (typically iCloud Drive).
 
 ## Stack
 
@@ -48,11 +48,19 @@ On first launch in Electron, pick a folder (suggested: `~/Library/Mobile Documen
 {dataRoot}/
 ├── .etudes/meta.json
 ├── diary/entries/YYYY/MM/YYYY-MM-DD.md
-└── calories/logs/YYYY/MM/YYYY-MM-DD.jsonl
+├── calories/logs/YYYY/MM/YYYY-MM-DD.jsonl
+└── tagalog/
+    ├── profile.yaml
+    ├── progress.jsonl
+    ├── vocab/cards.jsonl
+    ├── resources/*.md
+    ├── reading/*.md
+    └── sessions/YYYY/MM/YYYY-MM-DD.md
 ```
 
 - Diary: Markdown with YAML frontmatter (`title`, `accomplishments[]`, notes body)  
-- Calories: JSONL (one object per line) — stub UI only; full calorie work is later
+- Calories: JSONL (one object per line) — stub UI only; full calorie work is later  
+- Tagalog: profile + resources + practice stubs (reading / flashcards / conversation); tutor/voice hooks are no-ops until secrets land
 
 ## Intentionally out of v1 scaffold
 

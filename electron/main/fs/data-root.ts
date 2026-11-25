@@ -64,6 +64,12 @@ export function ensureSchema(dataRoot: string): EtudesMeta {
   mkdirSync(join(dataRoot, '.etudes'), { recursive: true })
   mkdirSync(join(dataRoot, 'diary', 'entries'), { recursive: true })
   mkdirSync(join(dataRoot, 'calories', 'logs'), { recursive: true })
+  // Tagalog is an optional sibling folder — create skeleton dirs here;
+  // profile/vocab seed happens lazily in tagalog-io on first module open.
+  mkdirSync(join(dataRoot, 'tagalog', 'vocab'), { recursive: true })
+  mkdirSync(join(dataRoot, 'tagalog', 'resources'), { recursive: true })
+  mkdirSync(join(dataRoot, 'tagalog', 'reading'), { recursive: true })
+  mkdirSync(join(dataRoot, 'tagalog', 'sessions'), { recursive: true })
 
   const now = new Date().toISOString()
   const existing = readMeta(dataRoot)
