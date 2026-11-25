@@ -57,16 +57,9 @@ export function Shell({ module, onNavigate, children }: ShellProps): React.JSX.E
         aria-label="Spaces"
       >
         {/*
-          hiddenInset: no native titlebar strip. Traffic lights overlay the
-          top of this rail — pad icons below them. Drag only unused rail gaps.
+          Traffic lights removed; rail starts flush. Drag unused rail gaps only.
         */}
-        <nav
-          className={cn(
-            'flex w-[var(--rail-w)] flex-1 flex-col items-center justify-start gap-1 px-1.5 pb-2',
-            // Clear traffic lights when Electron uses hiddenInset.
-            electron ? 'pt-11' : 'pt-2'
-          )}
-        >
+        <nav className="flex w-[var(--rail-w)] flex-1 flex-col items-center justify-start gap-1 px-1.5 py-2">
           {DESKTOP_PRIMARY.map((item) => (
             <SpaceButton
               key={item.id}

@@ -19,12 +19,10 @@ function createWindow(): void {
     height: 720,
     minWidth: 800,
     minHeight: 560,
-    // Cursor-style: hide the native titlebar strip under traffic lights so
-    // content is flush to the window top. Real macOS lights stay; drag via
-    // unused rail chrome (app-drag), not an empty full-width bar.
+    // No titlebar strip, no traffic lights — content flush to the window top.
+    // Window drag via unused rail chrome (app-drag); close/minimize via shortcuts.
     title: '',
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 16, y: 18 },
+    titleBarStyle: 'hidden',
     backgroundColor: '#f7f7f5',
     show: false,
     webPreferences: {
@@ -34,6 +32,9 @@ function createWindow(): void {
       sandbox: false
     }
   })
+
+  // Hide the red/yellow/green buttons entirely (macOS).
+  mainWindow.setWindowButtonVisibility(false)
 
   // Keep the native bar title blank if the document <title> tries to set it.
   mainWindow.on('page-title-updated', (event) => {
