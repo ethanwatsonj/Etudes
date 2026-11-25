@@ -21,6 +21,3 @@ export function isElectron(): boolean {
 export function getPlatform(): PlatformKind {
   return isElectron() ? 'electron' : 'web'
 }
-
-/** macOS traffic-light clearance for hiddenInset title bars (sidebar brand row). */
-export const TRAFFIC_LIGHT_PAD_LEFT = 72
