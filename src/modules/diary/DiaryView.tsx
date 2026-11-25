@@ -487,7 +487,6 @@ export function DiaryView(): React.JSX.Element {
             selectedId={selectedId}
             onSelect={setSelectedId}
             onToggle={toggleAccomplishment}
-            onUpdate={updateAccomplishment}
             onMove={(id, direction) => moveAccomplishment(id, direction, false)}
             onRemove={removeAccomplishment}
           />
@@ -501,7 +500,6 @@ export function DiaryView(): React.JSX.Element {
             selectedId={selectedId}
             onSelect={setSelectedId}
             onToggle={toggleAccomplishment}
-            onUpdate={updateAccomplishment}
             onMove={(id, direction) => moveAccomplishment(id, direction, true)}
             onRemove={removeAccomplishment}
           />
@@ -525,6 +523,7 @@ export function DiaryView(): React.JSX.Element {
               sessionLoading={detailLoading}
               sessions={sessions}
               starting={starting}
+              onRename={(text) => updateAccomplishment(selected.id, text)}
               onAttachSession={attachSessionToSelected}
               onClearSession={clearSessionFromSelected}
               onStartMode={(mode) => void startMode(mode)}
@@ -560,6 +559,7 @@ function SelectedDetail({
   sessionLoading,
   sessions,
   starting,
+  onRename,
   onAttachSession,
   onClearSession,
   onStartMode,
@@ -570,21 +570,33 @@ function SelectedDetail({
   sessionLoading: boolean
   sessions: DiarySessionTemplate[]
   starting: boolean
+  onRename: (text: string) => void
   onAttachSession: (session: DiarySessionTemplate) => void
   onClearSession: () => void
   onStartMode: (mode: DiarySessionMode) => void
   onToggle: () => void
 }): React.JSX.Element {
   const done = isAccomplishmentDone(item)
+  const titleId = useId()
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-6" style={{ width: '100%', maxWidth: '100%' }}>
-      <h2
-        className="text-2xl font-semibold tracking-tight text-foreground"
-        style={{ width: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere' }}
-      >
-        {item.text}
-      </h2>
+      <div className="w-full min-w-0">
+        <label htmlFor={titleId} className="sr-only">
+          Title
+        </label>
+        <Input
+          id={titleId}
+          value={item.text}
+          onChange={(e) => onRename(e.target.value)}
+          placeholder="Name this…"
+          className={cn(
+            'h-auto min-h-10 w-full min-w-0 border-0 bg-transparent px-0 py-1',
+            'text-2xl font-semibold tracking-tight shadow-none',
+            'placeholder:text-muted-foreground/45 focus-visible:ring-0'
+          )}
+        />
+      </div>
 
       {item.sessionId ? (
         sessionLoading ? (
@@ -692,7 +704,6 @@ interface AccomplishmentSectionProps {
   selectedId: string | null
   onSelect: (id: string) => void
   onToggle: (id: string) => void
-  onUpdate: (id: string, text: string) => void
   onMove: (id: string, direction: 'up' | 'down') => void
   onRemove: (id: string) => void
 }
@@ -706,7 +717,6 @@ function AccomplishmentSection({
   selectedId,
   onSelect,
   onToggle,
-  onUpdate,
   onMove,
   onRemove
 }: AccomplishmentSectionProps): React.JSX.Element {
@@ -759,17 +769,17 @@ function AccomplishmentSection({
                 >
                   {doneList ? <Check className="size-2.5" strokeWidth={2.75} aria-hidden /> : null}
                 </button>
-                <Input
-                  value={item.text}
-                  onChange={(e) => onUpdate(item.id, e.target.value)}
-                  onFocus={() => onSelect(item.id)}
-                  onClick={() => onSelect(item.id)}
+                <button
+                  type="button"
                   className={cn(
-                    'h-auto min-h-8 min-w-0 flex-1 cursor-text border-0 bg-transparent px-0 py-0.5 text-left text-[13.5px] leading-snug shadow-none focus-visible:ring-0',
+                    'min-h-8 min-w-0 flex-1 cursor-pointer truncate text-left text-[13.5px] leading-snug',
                     doneList && 'text-muted-foreground'
                   )}
+                  onClick={() => onSelect(item.id)}
                   disabled={loading}
-                />
+                >
+                  {item.text || 'Untitled'}
+                </button>
                 <div
                   className={cn(
                     'flex shrink-0 items-center gap-0.5',
