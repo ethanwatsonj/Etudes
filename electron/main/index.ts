@@ -55,14 +55,7 @@ function createWindow(): void {
   })
 
   mainWindow.on('ready-to-show', () => {
-    // Dev launches as "Electron" in the Dock — steal focus so the window isn't buried.
-    if (process.platform === 'darwin') {
-      app.focus({ steal: true })
-      app.dock?.bounce('informational')
-    }
     mainWindow?.show()
-    mainWindow?.focus()
-    mainWindow?.moveTop()
   })
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
