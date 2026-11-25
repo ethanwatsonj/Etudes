@@ -11,7 +11,8 @@
   --secondary-foreground: var(--etudes-fg);
   --muted: var(--etudes-muted-bg);
   --muted-foreground: var(--etudes-muted);
-  --accent: var(--etudes-sidebar);
+  /* Accent mirrors muted wash — nav/active highlights stay neutral, not primary blue */
+  --accent: var(--etudes-muted-bg);
   --accent-foreground: var(--etudes-fg);
   --destructive: var(--etudes-danger);
   --destructive-foreground: #ffffff;
