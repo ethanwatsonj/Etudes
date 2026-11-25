@@ -1,8 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IPC, type DataChangeKind, type EtudesApi } from '../../src/lib/ipc'
+import type { AiCompleteInput } from '../../src/types/ai'
 import type { DiaryUpsertInput } from '../../src/types/diary'
 import type { DiarySessionCompleteInput } from '../../src/types/diary-sessions'
 import type { CalorieQuickAdd } from '../../src/types/calories'
+import type { SecretSlotId } from '../../src/types/secrets'
 import type { TagalogProfile, TagalogProgressEvent, TagalogResourceInput } from '../../src/types/tagalog'
 import type { MediaFilter } from '../../src/types/media'
 
@@ -39,6 +41,12 @@ const api: EtudesApi = {
     ipcRenderer.invoke(IPC.tagalogAppendProgress, event),
   mediaList: (filter?: MediaFilter) => ipcRenderer.invoke(IPC.mediaList, filter),
   mediaReveal: (relativePath: string) => ipcRenderer.invoke(IPC.mediaReveal, relativePath),
+  secretsEncryption: () => ipcRenderer.invoke(IPC.secretsEncryption),
+  secretsList: () => ipcRenderer.invoke(IPC.secretsList),
+  secretsSet: (id: SecretSlotId, value: string) => ipcRenderer.invoke(IPC.secretsSet, id, value),
+  secretsDelete: (id: SecretSlotId) => ipcRenderer.invoke(IPC.secretsDelete, id),
+  aiStatus: () => ipcRenderer.invoke(IPC.aiStatus),
+  aiComplete: (input: AiCompleteInput) => ipcRenderer.invoke(IPC.aiComplete, input),
   onDataChanged: (cb) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: { kind: DataChangeKind }) =>
       cb(payload)
