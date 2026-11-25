@@ -102,29 +102,110 @@ function AudioPreview({
   name: string
 }): React.JSX.Element {
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  const seekRef = useRef<HTMLInputElement | null>(null)
+  const elapsedRef = useRef<HTMLSpanElement | null>(null)
+  const durationLabelRef = useRef<HTMLSpanElement | null>(null)
+  const scrubbingRef = useRef(false)
+  const durationRef = useRef(0)
+  const rafRef = useRef<number | 0>(0)
   const [playing, setPlaying] = useState(false)
   const [loop, setLoop] = useState(false)
-  const [current, setCurrent] = useState(0)
-  const [duration, setDuration] = useState(0)
-  const [scrubbing, setScrubbing] = useState(false)
-  const scrubbingRef = useRef(false)
+  const [ready, setReady] = useState(false)
   const loopToggleId = useId()
   const seekId = useId()
 
+  const paintTimeline = useCallback((seconds: number, total: number) => {
+    const seek = seekRef.current
+    const elapsed = elapsedRef.current
+    const totalLabel = durationLabelRef.current
+    if (seek && !scrubbingRef.current) {
+      const max = total > 0 ? total : 0
+      if (seek.max !== String(max)) seek.max = String(max)
+      seek.value = String(Math.min(seconds, max || 0))
+      seek.disabled = max <= 0
+    }
+    if (elapsed) elapsed.textContent = formatAudioTime(seconds)
+    if (totalLabel) totalLabel.textContent = formatAudioTime(total)
+  }, [])
+
+  const stopRaf = useCallback(() => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current)
+      rafRef.current = 0
+    }
+  }, [])
+
+  const startRaf = useCallback(() => {
+    stopRaf()
+    const tick = (): void => {
+      const el = audioRef.current
+      if (el && !scrubbingRef.current) {
+        paintTimeline(el.currentTime, durationRef.current || el.duration || 0)
+      }
+      rafRef.current = requestAnimationFrame(tick)
+    }
+    rafRef.current = requestAnimationFrame(tick)
+  }, [paintTimeline, stopRaf])
+
+  // Bind src once per url via the element API — avoid JSX src churn remounting/seeking.
   useEffect(() => {
+    const el = audioRef.current
+    if (!el) return
+
+    stopRaf()
+    scrubbingRef.current = false
+    durationRef.current = 0
     setPlaying(false)
     setLoop(false)
-    setCurrent(0)
-    setDuration(0)
-    setScrubbing(false)
-    scrubbingRef.current = false
-    const el = audioRef.current
-    if (el) {
-      el.pause()
-      el.currentTime = 0
-      el.loop = false
+    setReady(false)
+    paintTimeline(0, 0)
+
+    el.pause()
+    el.loop = false
+    el.removeAttribute('src')
+    el.src = url
+    el.load()
+
+    const onMeta = (): void => {
+      const d = el.duration
+      durationRef.current = Number.isFinite(d) ? d : 0
+      setReady(durationRef.current > 0)
+      paintTimeline(el.currentTime, durationRef.current)
     }
-  }, [url])
+    const onPlay = (): void => {
+      setPlaying(true)
+      startRaf()
+    }
+    const onPause = (): void => {
+      setPlaying(false)
+      stopRaf()
+      paintTimeline(el.currentTime, durationRef.current || el.duration || 0)
+    }
+    const onEnded = (): void => {
+      if (el.loop) return
+      setPlaying(false)
+      stopRaf()
+      paintTimeline(0, durationRef.current || el.duration || 0)
+    }
+
+    el.addEventListener('loadedmetadata', onMeta)
+    el.addEventListener('durationchange', onMeta)
+    el.addEventListener('play', onPlay)
+    el.addEventListener('pause', onPause)
+    el.addEventListener('ended', onEnded)
+
+    return () => {
+      stopRaf()
+      el.removeEventListener('loadedmetadata', onMeta)
+      el.removeEventListener('durationchange', onMeta)
+      el.removeEventListener('play', onPlay)
+      el.removeEventListener('pause', onPause)
+      el.removeEventListener('ended', onEnded)
+      el.pause()
+      el.removeAttribute('src')
+      el.load()
+    }
+  }, [url, paintTimeline, startRaf, stopRaf])
 
   useEffect(() => {
     const el = audioRef.current
@@ -135,14 +216,11 @@ function AudioPreview({
   const play = (): void => {
     const el = audioRef.current
     if (!el) return
-    void el.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
+    void el.play().catch(() => setPlaying(false))
   }
 
   const pause = (): void => {
-    const el = audioRef.current
-    if (!el) return
-    el.pause()
-    setPlaying(false)
+    audioRef.current?.pause()
   }
 
   const stop = (): void => {
@@ -150,19 +228,20 @@ function AudioPreview({
     if (!el) return
     el.pause()
     el.currentTime = 0
-    setCurrent(0)
-    setPlaying(false)
+    paintTimeline(0, durationRef.current || el.duration || 0)
   }
 
-  const seekTo = (value: number): void => {
+  const commitSeek = (value: number): void => {
     const el = audioRef.current
     if (!el) return
-    const next = Math.min(duration || el.duration || 0, Math.max(0, value))
-    el.currentTime = next
-    setCurrent(next)
+    const total = durationRef.current || el.duration || 0
+    const next = Math.min(total, Math.max(0, value))
+    // Only write currentTime when it actually changes — avoids reload/seek races.
+    if (Math.abs(el.currentTime - next) > 0.05) {
+      el.currentTime = next
+    }
+    paintTimeline(next, total)
   }
-
-  const max = duration > 0 ? duration : 0
 
   return (
     <div className="flex flex-col gap-4 rounded-xl bg-muted/25 px-4 py-5">
@@ -178,76 +257,53 @@ function AudioPreview({
         </div>
       </div>
 
-      <audio
-        ref={audioRef}
-        src={url}
-        preload="metadata"
-        className="hidden"
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onLoadedMetadata={(e) => {
-          const d = e.currentTarget.duration
-          setDuration(Number.isFinite(d) ? d : 0)
-        }}
-        onDurationChange={(e) => {
-          const d = e.currentTarget.duration
-          setDuration(Number.isFinite(d) ? d : 0)
-        }}
-        onTimeUpdate={(e) => {
-          if (scrubbingRef.current) return
-          setCurrent(e.currentTarget.currentTime)
-        }}
-        onEnded={() => {
-          if (!loop) {
-            setPlaying(false)
-            setCurrent(0)
-          }
-        }}
-      />
+      {/* src set in effect — keep element identity stable while playing */}
+      <audio ref={audioRef} preload="metadata" className="hidden" />
 
       <div className="space-y-1.5">
         <label htmlFor={seekId} className="sr-only">
           Seek
         </label>
         <input
+          ref={seekRef}
           id={seekId}
           type="range"
           min={0}
-          max={max || 0}
-          step={0.1}
-          value={Math.min(current, max || 0)}
-          disabled={max <= 0}
+          max={0}
+          step={0.25}
+          defaultValue={0}
+          disabled={!ready}
           className={cn(
             'h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-[#8ECCFA]',
             'disabled:cursor-default disabled:opacity-50'
           )}
-          aria-valuemin={0}
-          aria-valuemax={Math.round(max)}
-          aria-valuenow={Math.round(current)}
-          aria-valuetext={`${formatAudioTime(current)} of ${formatAudioTime(max)}`}
           onPointerDown={() => {
             scrubbingRef.current = true
-            setScrubbing(true)
           }}
           onPointerUp={(e) => {
             scrubbingRef.current = false
-            setScrubbing(false)
-            seekTo(Number(e.currentTarget.value))
+            commitSeek(Number(e.currentTarget.value))
           }}
           onPointerCancel={(e) => {
             scrubbingRef.current = false
-            setScrubbing(false)
-            seekTo(Number(e.currentTarget.value))
+            commitSeek(Number(e.currentTarget.value))
           }}
-          onChange={(e) => {
-            const v = Number(e.target.value)
-            setCurrent(v)
-            if (!scrubbing) seekTo(v)
+          onInput={(e) => {
+            const v = Number(e.currentTarget.value)
+            const total = durationRef.current
+            if (elapsedRef.current) elapsedRef.current.textContent = formatAudioTime(v)
+            // Live scrub preview only — seek commits on pointer up to avoid stutter.
+            if (!scrubbingRef.current) commitSeek(v)
+            else if (seekRef.current) seekRef.current.value = String(v)
+            void total
+          }}
+          onChange={() => {
+            /* handled in onInput; keep for a11y form semantics */
           }}
         />
         <div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-muted-foreground">
-          <span>{formatAudioTime(current)}</span>
-          <span>{formatAudioTime(max)}</span>
+          <span ref={elapsedRef}>0:00</span>
+          <span ref={durationLabelRef}>0:00</span>
         </div>
       </div>
 
@@ -271,6 +327,7 @@ function AudioPreview({
             className="h-9 cursor-pointer gap-1.5 rounded-lg px-3"
             onClick={play}
             aria-label="Play"
+            disabled={!ready}
           >
             <Play className="size-3.5" strokeWidth={2} aria-hidden />
             Play
@@ -377,7 +434,9 @@ function PreviewPane({
           className="max-h-[min(48vh,380px)] w-full rounded-xl bg-muted/30 object-contain"
         />
       ) : null}
-      {item.kind === 'audio' && item.url ? <AudioPreview url={item.url} name={item.name} /> : null}
+      {item.kind === 'audio' && item.url ? (
+        <AudioPreview key={item.url} url={item.url} name={item.name} />
+      ) : null}
       {item.kind === 'video' && item.url ? (
         <video
           controls
@@ -423,6 +482,12 @@ async function loadColumn(
   }
 }
 
+function parentFolderLabel(path: string): string {
+  const idx = path.lastIndexOf('/')
+  if (idx <= 0) return ''
+  return path.slice(0, idx)
+}
+
 export function MediaView(): React.JSX.Element {
   const electron = isElectron()
   const searchRef = useRef<HTMLInputElement>(null)
@@ -432,11 +497,16 @@ export function MediaView(): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [columns, setColumns] = useState<MillerColumn[]>([{ path: '', entries: [], selected: null }])
+  const [flatEntries, setFlatEntries] = useState<MediaEntry[]>([])
+  const [flatSelected, setFlatSelected] = useState<string | null>(null)
   const [rootLabel, setRootLabel] = useState('iCloud Drive')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [ensuring, setEnsuring] = useState(false)
   const [ensureError, setEnsureError] = useState<string | null>(null)
+
+  const flatMode = filter !== 'all'
+  const filterLabel = FILTERS.find((f) => f.id === filter)?.label ?? 'Media'
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedQuery(query.trim()), 120)
@@ -449,10 +519,19 @@ export function MediaView(): React.JSX.Element {
     try {
       const first = await loadColumn('', filter, debouncedQuery)
       setRootLabel(first.root)
-      // Filter / query resets the Miller stack to root (Finder-like).
-      setColumns([{ path: '', entries: first.entries, selected: null }])
+      if (filter === 'all') {
+        setFlatEntries([])
+        setFlatSelected(null)
+        setColumns([{ path: '', entries: first.entries, selected: null }])
+      } else {
+        setColumns([{ path: '', entries: [], selected: null }])
+        setFlatEntries(first.entries)
+        setFlatSelected(null)
+      }
     } catch (err) {
       setColumns([{ path: '', entries: [], selected: null }])
+      setFlatEntries([])
+      setFlatSelected(null)
       setError(err instanceof Error ? err.message : 'Could not browse')
     } finally {
       setLoading(false)
@@ -464,6 +543,10 @@ export function MediaView(): React.JSX.Element {
   }, [refreshRoot])
 
   const selectedEntry = useMemo((): MediaEntry | null => {
+    if (flatMode) {
+      if (!flatSelected) return null
+      return flatEntries.find((e) => e.path === flatSelected) ?? null
+    }
     for (let i = columns.length - 1; i >= 0; i--) {
       const col = columns[i]
       if (!col?.selected) continue
@@ -471,24 +554,25 @@ export function MediaView(): React.JSX.Element {
       if (found) return found
     }
     return null
-  }, [columns])
+  }, [flatMode, flatSelected, flatEntries, columns])
 
   useEffect(() => {
     setEnsureError(null)
   }, [selectedEntry?.path])
 
   useEffect(() => {
+    if (flatMode) return
     const el = millerRef.current
     if (!el) return
     el.scrollTo({ left: el.scrollWidth, behavior: 'smooth' })
-  }, [columns.length])
+  }, [columns.length, flatMode])
 
   const openFolderInColumn = async (columnIndex: number, folder: MediaEntry): Promise<void> => {
-    if (folder.kind !== 'folder') return
+    if (folder.kind !== 'folder' || flatMode) return
     setLoading(true)
     setError(null)
     try {
-      const next = await loadColumn(folder.path, filter, debouncedQuery)
+      const next = await loadColumn(folder.path, 'all', debouncedQuery)
       setColumns((prev) => {
         const head = prev.slice(0, columnIndex + 1).map((col, i) =>
           i === columnIndex ? { ...col, selected: folder.path } : col
@@ -517,6 +601,13 @@ export function MediaView(): React.JSX.Element {
     }
   }
 
+  const selectFlat = (entry: MediaEntry): void => {
+    setFlatSelected(entry.path)
+    if (entry.cloud === 'cloud' && !entry.url) {
+      void ensurePath(entry.path)
+    }
+  }
+
   const ensurePath = async (path: string): Promise<void> => {
     setEnsuring(true)
     setEnsureError(null)
@@ -526,16 +617,15 @@ export function MediaView(): React.JSX.Element {
         setEnsureError(result.reason ?? 'Download failed')
         return
       }
+      const patch = (row: MediaEntry): MediaEntry =>
+        row.path === path ? { ...row, cloud: result.cloud, url: result.url ?? row.url } : row
       setColumns((prev) =>
         prev.map((col) => ({
           ...col,
-          entries: col.entries.map((row) =>
-            row.path === path
-              ? { ...row, cloud: result.cloud, url: result.url ?? row.url }
-              : row
-          )
+          entries: col.entries.map(patch)
         }))
       )
+      setFlatEntries((prev) => prev.map(patch))
     } catch (err) {
       setEnsureError(err instanceof Error ? err.message : 'Download failed')
     } finally {
@@ -543,7 +633,7 @@ export function MediaView(): React.JSX.Element {
     }
   }
 
-  const revealTarget = selectedEntry?.path || columns[columns.length - 1]?.path || ''
+  const revealTarget = selectedEntry?.path || (flatMode ? '' : columns[columns.length - 1]?.path || '')
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
@@ -613,69 +703,119 @@ export function MediaView(): React.JSX.Element {
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          {/* Miller columns */}
-          <div
-            ref={millerRef}
-            className="flex min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden border-b border-border md:border-b-0 md:border-r"
-            role="navigation"
-            aria-label="Folders"
-          >
-            {columns.map((col, columnIndex) => (
-              <div
-                key={`${col.path || 'root'}-${columnIndex}`}
-                className={cn(
-                  'flex h-full w-[min(100%,16.5rem)] shrink-0 flex-col border-r border-border/70 bg-background',
-                  'last:border-r-0'
-                )}
-              >
-                <div className="shrink-0 truncate border-b border-border/50 px-3 py-2 text-[11px] font-medium text-muted-foreground">
-                  {columnIndex === 0 ? 'iCloud Drive' : col.path.split('/').pop()}
-                </div>
-                <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label="Column">
-                  {loading && columnIndex === columns.length - 1 && col.entries.length === 0 ? (
-                    <p className="px-3 py-4 text-[13px] text-muted-foreground">Loading…</p>
-                  ) : col.entries.length === 0 ? (
-                    <p className="px-3 py-4 text-[13px] text-muted-foreground">Empty</p>
-                  ) : (
-                    col.entries.map((entry) => {
-                      const active = col.selected === entry.path
-                      return (
-                        <button
-                          key={entry.path}
-                          type="button"
-                          role="option"
-                          aria-selected={active}
-                          className={cn(
-                            'flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left transition-colors',
-                            active
-                              ? 'bg-[#8ECCFA]/22 text-foreground'
-                              : 'hover:bg-muted/50'
-                          )}
-                          onClick={() => selectInColumn(columnIndex, entry)}
-                          onDoubleClick={() => {
-                            if (entry.kind === 'folder') void openFolderInColumn(columnIndex, entry)
-                            else if (electron) void window.etudes.mediaReveal(entry.path)
-                          }}
-                        >
-                          <KindGlyph kind={entry.kind} className="size-3.5" />
-                          <span className="min-w-0 flex-1 truncate text-[13px] leading-snug">
-                            {entry.name}
-                          </span>
-                          {entry.kind === 'folder' ? (
-                            <ChevronRight
-                              className="size-3.5 shrink-0 text-muted-foreground/70"
-                              strokeWidth={1.75}
-                              aria-hidden
-                            />
-                          ) : null}
-                        </button>
-                      )
-                    })
-                  )}
-                </div>
+          {flatMode ? (
+            <div
+              className="flex min-h-0 min-w-0 flex-1 flex-col border-b border-border md:border-b-0 md:border-r"
+              role="navigation"
+              aria-label={filterLabel}
+            >
+              <div className="shrink-0 truncate border-b border-border/50 px-3 py-2 text-[11px] font-medium text-muted-foreground">
+                {filterLabel}
+                {!loading && flatEntries.length > 0 ? ` · ${flatEntries.length}` : ''}
               </div>
-            ))}
-          </div>
+              <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label={filterLabel}>
+                {loading && flatEntries.length === 0 ? (
+                  <p className="px-3 py-4 text-[13px] text-muted-foreground">Loading…</p>
+                ) : flatEntries.length === 0 ? (
+                  <p className="px-3 py-4 text-[13px] text-muted-foreground">No matches</p>
+                ) : (
+                  flatEntries.map((entry) => {
+                    const active = flatSelected === entry.path
+                    const folder = parentFolderLabel(entry.path)
+                    return (
+                      <button
+                        key={entry.path}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        className={cn(
+                          'flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left transition-colors',
+                          active ? 'bg-[#8ECCFA]/22 text-foreground' : 'hover:bg-muted/50'
+                        )}
+                        onClick={() => selectFlat(entry)}
+                        onDoubleClick={() => {
+                          if (electron) void window.etudes.mediaReveal(entry.path)
+                        }}
+                      >
+                        <KindGlyph kind={entry.kind} className="size-3.5" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] leading-snug">{entry.name}</span>
+                          {folder ? (
+                            <span className="block truncate text-[11px] text-muted-foreground">
+                              {folder}
+                            </span>
+                          ) : null}
+                        </span>
+                      </button>
+                    )
+                  })
+                )}
+              </div>
+            </div>
+          ) : (
+            <div
+              ref={millerRef}
+              className="flex min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden border-b border-border md:border-b-0 md:border-r"
+              role="navigation"
+              aria-label="Folders"
+            >
+              {columns.map((col, columnIndex) => (
+                <div
+                  key={`${col.path || 'root'}-${columnIndex}`}
+                  className={cn(
+                    'flex h-full w-[min(100%,16.5rem)] shrink-0 flex-col border-r border-border/70 bg-background',
+                    'last:border-r-0'
+                  )}
+                >
+                  <div className="shrink-0 truncate border-b border-border/50 px-3 py-2 text-[11px] font-medium text-muted-foreground">
+                    {columnIndex === 0 ? 'iCloud Drive' : col.path.split('/').pop()}
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label="Column">
+                    {loading && columnIndex === columns.length - 1 && col.entries.length === 0 ? (
+                      <p className="px-3 py-4 text-[13px] text-muted-foreground">Loading…</p>
+                    ) : col.entries.length === 0 ? (
+                      <p className="px-3 py-4 text-[13px] text-muted-foreground">Empty</p>
+                    ) : (
+                      col.entries.map((entry) => {
+                        const active = col.selected === entry.path
+                        return (
+                          <button
+                            key={entry.path}
+                            type="button"
+                            role="option"
+                            aria-selected={active}
+                            className={cn(
+                              'flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left transition-colors',
+                              active
+                                ? 'bg-[#8ECCFA]/22 text-foreground'
+                                : 'hover:bg-muted/50'
+                            )}
+                            onClick={() => selectInColumn(columnIndex, entry)}
+                            onDoubleClick={() => {
+                              if (entry.kind === 'folder') void openFolderInColumn(columnIndex, entry)
+                              else if (electron) void window.etudes.mediaReveal(entry.path)
+                            }}
+                          >
+                            <KindGlyph kind={entry.kind} className="size-3.5" />
+                            <span className="min-w-0 flex-1 truncate text-[13px] leading-snug">
+                              {entry.name}
+                            </span>
+                            {entry.kind === 'folder' ? (
+                              <ChevronRight
+                                className="size-3.5 shrink-0 text-muted-foreground/70"
+                                strokeWidth={1.75}
+                                aria-hidden
+                              />
+                            ) : null}
+                          </button>
+                        )
+                      })
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Preview / inspector */}
           <aside className="flex h-[42vh] shrink-0 flex-col bg-secondary/20 md:h-auto md:w-[22rem]">
@@ -691,6 +831,7 @@ export function MediaView(): React.JSX.Element {
                   if (selectedEntry) void ensurePath(selectedEntry.path)
                 }}
                 onOpenFolder={(path) => {
+                  if (flatMode) return
                   const last = columns.length - 1
                   const folder = columns[last]?.entries.find((e) => e.path === path)
                   if (folder) void openFolderInColumn(last, folder)

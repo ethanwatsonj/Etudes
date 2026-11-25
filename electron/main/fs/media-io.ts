@@ -250,10 +250,86 @@ function matchesFilter(kind: MediaKind, filter: MediaFilter): boolean {
   return filter === 'all' || kind === filter
 }
 
+function pushFileEntry(
+  entries: MediaEntry[],
+  root: string,
+  abs: string,
+  entryName: string,
+  filter: MediaFilter,
+  query: string
+): void {
+  // Legacy iCloud placeholder name: "file.ext.icloud"
+  let displayName = entryName
+  let probeExt = extname(entryName)
+  if (entryName.endsWith('.icloud')) {
+    displayName = entryName.replace(/^\./, '').replace(/\.icloud$/i, '')
+    probeExt = extname(displayName)
+  }
+
+  const kind = kindForExtension(probeExt)
+  if (!kind) return
+  if (!matchesFilter(kind, filter)) return
+  if (!matchesQuery(displayName, query)) return
+
+  let size = 0
+  let mtime = new Date(0).toISOString()
+  try {
+    const st = statSync(abs)
+    size = st.size
+    mtime = st.mtime.toISOString()
+  } catch {
+    return
+  }
+
+  const path = toPosixRelative(root, abs)
+  const presence = cloudPresence(abs)
+  const item: MediaEntry = {
+    path,
+    name: displayName,
+    kind,
+    size,
+    mtime,
+    cloud: presence
+  }
+  // Only attach a preview URL when local — avoids forcing a full-tree download.
+  if (presence === 'local') {
+    item.url = mediaUrlForRelative(path)
+  }
+  entries.push(item)
+}
+
+/** Recursive flat collect for Images/Music/Videos — files only, no folders. */
+function collectFlatMedia(
+  root: string,
+  absDir: string,
+  filter: MediaFilter,
+  query: string,
+  entries: MediaEntry[],
+  depth = 0
+): void {
+  if (depth > 32) return
+  let dirents
+  try {
+    dirents = readdirSync(absDir, { withFileTypes: true })
+  } catch {
+    return
+  }
+  for (const entry of dirents) {
+    if (entry.name.startsWith('.')) continue
+    const abs = join(absDir, entry.name)
+    if (entry.isDirectory()) {
+      collectFlatMedia(root, abs, filter, query, entries, depth + 1)
+      continue
+    }
+    if (!entry.isFile() && !entry.isSymbolicLink()) continue
+    pushFileEntry(entries, root, abs, entry.name, filter, query)
+  }
+}
+
 export function browseMedia(input: MediaBrowseInput = {}): MediaBrowseResult {
   const filter = input.filter ?? 'all'
   const query = (input.query ?? '').trim()
-  const relativePath = normalizeRel(input.path)
+  const relativePath = filter === 'all' ? normalizeRel(input.path) : ''
   const root = getICloudRoot()
   const absDir = relativePath ? join(root, ...relativePath.split('/')) : root
 
@@ -275,6 +351,15 @@ export function browseMedia(input: MediaBrowseInput = {}): MediaBrowseResult {
     }
   }
 
+  const entries: MediaEntry[] = []
+
+  // Typed filters: flat recursive asset list (no folder drill-in).
+  if (filter !== 'all') {
+    collectFlatMedia(root, root, filter, query, entries)
+    entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+    return { root, relativePath: '', breadcrumbs: [{ name: 'iCloud Drive', path: '' }], entries }
+  }
+
   let dirents
   try {
     dirents = readdirSync(absDir, { withFileTypes: true })
@@ -282,11 +367,9 @@ export function browseMedia(input: MediaBrowseInput = {}): MediaBrowseResult {
     throw new Error(err instanceof Error ? err.message : 'Cannot read folder')
   }
 
-  const entries: MediaEntry[] = []
   for (const entry of dirents) {
     if (entry.name.startsWith('.')) continue
     const abs = join(absDir, entry.name)
-    const path = toPosixRelative(root, abs)
 
     if (entry.isDirectory()) {
       if (!matchesQuery(entry.name, query)) continue
@@ -297,7 +380,7 @@ export function browseMedia(input: MediaBrowseInput = {}): MediaBrowseResult {
         /* keep epoch */
       }
       entries.push({
-        path,
+        path: toPosixRelative(root, abs),
         name: entry.name,
         kind: 'folder',
         size: 0,
@@ -308,44 +391,7 @@ export function browseMedia(input: MediaBrowseInput = {}): MediaBrowseResult {
     }
 
     if (!entry.isFile() && !entry.isSymbolicLink()) continue
-
-    // Legacy iCloud placeholder name: "file.ext.icloud"
-    let displayName = entry.name
-    let probeExt = extname(entry.name)
-    if (entry.name.endsWith('.icloud')) {
-      displayName = entry.name.replace(/^\./, '').replace(/\.icloud$/i, '')
-      probeExt = extname(displayName)
-    }
-
-    const kind = kindForExtension(probeExt)
-    if (!kind) continue
-    if (!matchesFilter(kind, filter)) continue
-    if (!matchesQuery(displayName, query)) continue
-
-    let size = 0
-    let mtime = new Date(0).toISOString()
-    try {
-      const st = statSync(abs)
-      size = st.size
-      mtime = st.mtime.toISOString()
-    } catch {
-      continue
-    }
-
-    const presence = cloudPresence(abs)
-    const item: MediaEntry = {
-      path,
-      name: displayName,
-      kind,
-      size,
-      mtime,
-      cloud: presence
-    }
-    // Only attach a preview URL when local — avoids forcing a full-tree download.
-    if (presence === 'local') {
-      item.url = mediaUrlForRelative(path)
-    }
-    entries.push(item)
+    pushFileEntry(entries, root, abs, entry.name, filter, query)
   }
 
   entries.sort((a, b) => {

@@ -338,13 +338,26 @@ function browseMockICloud(
     }
   }
 
+  // Typed filters: flat recursive asset list (no folders).
+  if (filter !== 'all') {
+    const flat = tree
+      .filter((entry) => entry.kind === filter)
+      .filter((entry) => !query || entry.name.toLowerCase().includes(query))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+    return {
+      root: rootLabel,
+      relativePath: '',
+      breadcrumbs: [{ name: 'iCloud Drive', path: '' }],
+      entries: flat.map((e) => ({ ...e }))
+    }
+  }
+
   const entries = tree
     .filter((entry) => parentDir(entry.path) === relativePath)
     .filter((entry) => {
       if (entry.kind === 'folder') {
         return !query || entry.name.toLowerCase().includes(query)
       }
-      if (filter !== 'all' && entry.kind !== filter) return false
       return !query || entry.name.toLowerCase().includes(query)
     })
     .sort((a, b) => {
