@@ -73,11 +73,12 @@ On first launch in Electron, pick a folder (suggested: `~/Library/Mobile Documen
 - Tagalog: profile + resources + practice stubs (reading / flashcards / conversation); tutor hooks call the shared AI port (still stubbed until a provider adapter lands)
 - Media: grid under `media/` (images / music / videos by extension); **Suggest organize** proposes rename/move (heuristic today; AI when provider adapter lands) — nothing moves until Accept
 - Secrets: Electron `safeStorage` under `userData/secrets/` (never the data root); Settings → API keys stub for `ai.default`
+- Connections: Settings → Connections (above API keys); Google first (Calendar/Drive later). Local stub connect until `ETUDES_GOOGLE_CLIENT_ID` / `VITE_ETUDES_GOOGLE_CLIENT_ID` + real OAuth land
 - AI: provider-agnostic `AiPort` + IPC (`ai:status` / `ai:complete`) — no vendor SDKs yet
 
 ## Intentionally deferred
 
-Agent chat UI, voice / STT (Deepgram or otherwise), real vendor AI adapters, brand fill-in, App Store packaging.
+Agent chat UI, voice / STT (Deepgram or otherwise), real vendor AI adapters, real Google OAuth, brand fill-in, App Store packaging.
 
 ## Docs
 

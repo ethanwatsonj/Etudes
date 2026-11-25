@@ -30,6 +30,11 @@ import type {
 } from '../types/media'
 import type { AiAvailability, AiCompleteInput, AiCompleteResult } from '../types/ai'
 import type {
+  ConnectionActionResult,
+  ConnectionProviderId,
+  ConnectionStatus
+} from '../types/connections'
+import type {
   SecretSlotId,
   SecretStatus,
   SecretsEncryptionInfo
@@ -96,6 +101,10 @@ export interface EtudesApi {
     value: string
   ) => Promise<{ ok: true } | { ok: false; reason: string }>
   secretsDelete: (id: SecretSlotId) => Promise<{ ok: true } | { ok: false; reason: string }>
+  /** Connections — status/connect/disconnect; never returns OAuth tokens to renderer */
+  connectionsList: () => Promise<ConnectionStatus[]>
+  connectionsConnect: (id: ConnectionProviderId) => Promise<ConnectionActionResult>
+  connectionsDisconnect: (id: ConnectionProviderId) => Promise<ConnectionActionResult>
   /** AI provider hooks — stub until a real adapter is wired */
   aiStatus: () => Promise<AiAvailability>
   aiComplete: (input: AiCompleteInput) => Promise<AiCompleteResult | null>
@@ -145,6 +154,9 @@ export const IPC = {
   secretsList: 'secrets:list',
   secretsSet: 'secrets:set',
   secretsDelete: 'secrets:delete',
+  connectionsList: 'connections:list',
+  connectionsConnect: 'connections:connect',
+  connectionsDisconnect: 'connections:disconnect',
   aiStatus: 'ai:status',
   aiComplete: 'ai:complete',
   dataChanged: 'data:changed'

@@ -40,10 +40,17 @@ import type {
   MediaOrganizeSuggestion
 } from '@/types/media'
 import { heuristicMediaOrganize } from '@/lib/media-organize'
+import {
+  CONNECTION_PROVIDERS,
+  type ConnectionActionResult,
+  type ConnectionProviderId,
+  type ConnectionStatus
+} from '@/types/connections'
 import { SECRET_SLOTS, type SecretSlotId, type SecretStatus } from '@/types/secrets'
 
 const STORAGE_KEY = 'etudes.web.v1'
 const SECRETS_STORAGE_KEY = 'etudes.web.secrets.v1'
+const CONNECTIONS_STORAGE_KEY = 'etudes.web.connections.v1'
 export const BROWSER_DATA_ROOT = 'browser://etudes-data'
 
 interface BrowserSecretEntry {
@@ -53,6 +60,15 @@ interface BrowserSecretEntry {
 }
 
 type BrowserSecretsStore = Partial<Record<SecretSlotId, BrowserSecretEntry>>
+
+interface BrowserConnectionRecord {
+  connected: boolean
+  stub: boolean
+  accountLabel: string | null
+  connectedAt: string | null
+}
+
+type BrowserConnectionsStore = Partial<Record<ConnectionProviderId, BrowserConnectionRecord>>
 
 interface BrowserCalorieExtras {
   goals: CalorieGoals
@@ -345,6 +361,62 @@ function loadSecrets(): BrowserSecretsStore {
 
 function saveSecrets(secrets: BrowserSecretsStore): void {
   localStorage.setItem(SECRETS_STORAGE_KEY, JSON.stringify(secrets))
+}
+
+function loadConnections(): BrowserConnectionsStore {
+  try {
+    const raw = localStorage.getItem(CONNECTIONS_STORAGE_KEY)
+    if (!raw) return {}
+    return JSON.parse(raw) as BrowserConnectionsStore
+  } catch {
+    return {}
+  }
+}
+
+function saveConnections(connections: BrowserConnectionsStore): void {
+  localStorage.setItem(CONNECTIONS_STORAGE_KEY, JSON.stringify(connections))
+}
+
+function isBrowserGoogleOauthConfigured(): boolean {
+  const id = import.meta.env.VITE_ETUDES_GOOGLE_CLIENT_ID
+  return typeof id === 'string' && id.trim().length > 0
+}
+
+function browserOauthConfigured(id: ConnectionProviderId): boolean {
+  if (id === 'google') return isBrowserGoogleOauthConfigured()
+  return false
+}
+
+function browserConnectionDetail(
+  id: ConnectionProviderId,
+  record: BrowserConnectionRecord | undefined
+): string {
+  const oauth = browserOauthConfigured(id)
+  if (record?.connected) {
+    if (!oauth) {
+      return 'Local stub — not a real Google account. Set VITE_ETUDES_GOOGLE_CLIENT_ID to enable OAuth.'
+    }
+    return 'Local stub session — full Google OAuth flow not wired yet.'
+  }
+  if (!oauth) {
+    return 'OAuth client not configured — Connect uses a local stub until VITE_ETUDES_GOOGLE_CLIENT_ID is set.'
+  }
+  return 'Ready for Google sign-in once the OAuth flow is wired.'
+}
+
+function toBrowserConnectionStatus(
+  id: ConnectionProviderId,
+  record: BrowserConnectionRecord | undefined
+): ConnectionStatus {
+  const connected = Boolean(record?.connected)
+  return {
+    id,
+    connected,
+    oauthConfigured: browserOauthConfigured(id),
+    accountLabel: connected ? (record?.accountLabel ?? 'Google (stub)') : null,
+    connectedAt: connected ? (record?.connectedAt ?? null) : null,
+    detail: browserConnectionDetail(id, record)
+  }
 }
 
 function emptyCalorieDay(date: string): CalorieDayLog {
@@ -931,6 +1003,48 @@ export function createBrowserEtudesApi(): EtudesApi {
       delete secrets[id]
       saveSecrets(secrets)
       return { ok: true as const }
+    },
+
+    connectionsList: async () => {
+      const connections = loadConnections()
+      return CONNECTION_PROVIDERS.map((id) => toBrowserConnectionStatus(id, connections[id]))
+    },
+
+    connectionsConnect: async (id) => {
+      if (!CONNECTION_PROVIDERS.includes(id)) {
+        const status = toBrowserConnectionStatus(id, undefined)
+        return {
+          ok: false as const,
+          reason: `Unknown connection provider: ${id}`,
+          status
+        } satisfies ConnectionActionResult
+      }
+      const oauth = browserOauthConfigured(id)
+      const record: BrowserConnectionRecord = {
+        connected: true,
+        stub: true,
+        accountLabel: oauth ? 'Google (stub)' : 'Google (stub — OAuth not configured)',
+        connectedAt: nowIso()
+      }
+      const connections = loadConnections()
+      connections[id] = record
+      saveConnections(connections)
+      return { ok: true as const, status: toBrowserConnectionStatus(id, record) }
+    },
+
+    connectionsDisconnect: async (id) => {
+      if (!CONNECTION_PROVIDERS.includes(id)) {
+        const status = toBrowserConnectionStatus(id, undefined)
+        return {
+          ok: false as const,
+          reason: `Unknown connection provider: ${id}`,
+          status
+        } satisfies ConnectionActionResult
+      }
+      const connections = loadConnections()
+      delete connections[id]
+      saveConnections(connections)
+      return { ok: true as const, status: toBrowserConnectionStatus(id, undefined) }
     },
 
     aiStatus: async () => {

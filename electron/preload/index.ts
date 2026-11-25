@@ -8,6 +8,7 @@ import type {
   CalorieQuickAdd,
   CalorieUpdateInput
 } from '../../src/types/calories'
+import type { ConnectionProviderId } from '../../src/types/connections'
 import type { SecretSlotId } from '../../src/types/secrets'
 import type { TagalogProfile, TagalogProgressEvent, TagalogResourceInput } from '../../src/types/tagalog'
 import type { MediaFilter, MediaOrganizeSuggestion } from '../../src/types/media'
@@ -66,6 +67,11 @@ const api: EtudesApi = {
   secretsList: () => ipcRenderer.invoke(IPC.secretsList),
   secretsSet: (id: SecretSlotId, value: string) => ipcRenderer.invoke(IPC.secretsSet, id, value),
   secretsDelete: (id: SecretSlotId) => ipcRenderer.invoke(IPC.secretsDelete, id),
+  connectionsList: () => ipcRenderer.invoke(IPC.connectionsList),
+  connectionsConnect: (id: ConnectionProviderId) =>
+    ipcRenderer.invoke(IPC.connectionsConnect, id),
+  connectionsDisconnect: (id: ConnectionProviderId) =>
+    ipcRenderer.invoke(IPC.connectionsDisconnect, id),
   aiStatus: () => ipcRenderer.invoke(IPC.aiStatus),
   aiComplete: (input: AiCompleteInput) => ipcRenderer.invoke(IPC.aiComplete, input),
   onDataChanged: (cb) => {

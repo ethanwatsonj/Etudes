@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { isElectron } from '@/lib/platform'
 import { SECRET_SLOT_META, type SecretSlotId, type SecretStatus } from '@/types/secrets'
 import type { AiAvailability } from '@/types/ai'
+import { ConnectionsSettings } from '@/shell/ConnectionsSettings'
 
 export type ShellModule = 'diary' | 'calories' | 'tagalog' | 'media' | 'settings'
 
@@ -273,7 +274,7 @@ export function SettingsView({
         <div>
           <h2 className="text-xl font-semibold tracking-tight md:text-xl">Settings</h2>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            Data root, schema, and local API keys.
+            Data root, connections, and local API keys.
           </p>
         </div>
         <div className="min-w-0 space-y-3 rounded-md border border-border bg-card p-4">
@@ -309,6 +310,7 @@ export function SettingsView({
             ) : null}
           </div>
         </div>
+        <ConnectionsSettings />
         <SecretsSettings />
       </div>
     </div>

@@ -8,6 +8,7 @@ import type {
 } from '../../src/types/calories'
 import type { DiarySessionCompleteInput } from '../../src/types/diary-sessions'
 import type { MediaFilter, MediaOrganizeSuggestion } from '../../src/types/media'
+import type { ConnectionProviderId } from '../../src/types/connections'
 import type { SecretSlotId } from '../../src/types/secrets'
 import type { TagalogProfile, TagalogProgressEvent, TagalogResourceInput } from '../../src/types/tagalog'
 import { completeAi, getAiAvailability } from './ai/provider'
@@ -42,6 +43,11 @@ import {
 } from './fs/calories-io'
 import { listMedia, resolveMediaAbsolute } from './fs/media-io'
 import { applyOrganize, suggestOrganize } from './fs/media-organize'
+import {
+  connectProvider,
+  disconnectProvider,
+  listConnectionStatuses
+} from './connections/store'
 import {
   deleteSecret,
   getEncryptionInfo,
@@ -170,6 +176,12 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.secretsList, () => listSecretStatuses())
   ipcMain.handle(IPC.secretsSet, (_e, id: SecretSlotId, value: string) => setSecret(id, value))
   ipcMain.handle(IPC.secretsDelete, (_e, id: SecretSlotId) => deleteSecret(id))
+
+  ipcMain.handle(IPC.connectionsList, () => listConnectionStatuses())
+  ipcMain.handle(IPC.connectionsConnect, (_e, id: ConnectionProviderId) => connectProvider(id))
+  ipcMain.handle(IPC.connectionsDisconnect, (_e, id: ConnectionProviderId) =>
+    disconnectProvider(id)
+  )
 
   ipcMain.handle(IPC.aiStatus, () => getAiAvailability())
   ipcMain.handle(IPC.aiComplete, (_e, input: AiCompleteInput) => completeAi(input))
