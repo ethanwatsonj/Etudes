@@ -17,7 +17,7 @@ export function WeeklyChart({
   return (
     <div
       className={cn(
-        'flex h-full min-h-[180px] w-full items-end justify-between gap-2 px-2 pb-1 pt-4',
+        'flex h-full w-full items-stretch justify-between gap-2 px-2 pb-1 pt-2',
         className
       )}
     >
@@ -26,11 +26,11 @@ export function WeeklyChart({
         const height = Math.max(4, Math.round((value / max) * 100))
         const over = goal > 0 && value > goal
         return (
-          <div key={date} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
-            <span className="text-[11px] tabular-nums text-muted-foreground">
+          <div key={date} className="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-1.5">
+            <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
               {value > 0 ? value : '—'}
             </span>
-            <div className="relative flex h-28 w-full max-w-8 items-end justify-center">
+            <div className="relative flex min-h-0 w-full max-w-8 flex-1 items-end justify-center">
               <div
                 className="w-full rounded-t-md transition-[height] duration-300"
                 style={{
@@ -46,7 +46,9 @@ export function WeeklyChart({
                 />
               ) : null}
             </div>
-            <span className="text-[11px] text-muted-foreground">{weekdayShort(date)}</span>
+            <span className="shrink-0 text-[11px] text-muted-foreground">
+              {weekdayShort(date)}
+            </span>
           </div>
         )
       })}

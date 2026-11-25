@@ -146,96 +146,115 @@ export function CaloriesView(): React.JSX.Element {
   return (
     <div className="relative mx-auto flex h-full w-full max-w-2xl flex-col">
       <div className="flex-1 overflow-y-auto px-4 pb-28 pt-4 md:px-8 md:pt-6">
-        <div className="relative mb-4 flex items-center justify-center">
-          <button
-            type="button"
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[15px] font-semibold hover:bg-muted"
-            onClick={() => {
-              setMonthAnchor(startOfMonth(date))
-              setSheet((s) => (s === 'date' ? 'none' : 'date'))
-            }}
-          >
-            {formatDayLabel(date)}
-            <ChevronDown
-              className={cn(
-                'h-3.5 w-3.5 transition-transform',
-                sheet === 'date' && 'rotate-180'
-              )}
-            />
-          </button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="absolute right-0 h-9 w-9 rounded-full p-0"
-            aria-label="Goals"
-            onClick={() => setSheet('goals')}
-          >
-            <Crosshair className="h-4 w-4" />
-          </Button>
-        </div>
+        <div className="relative z-30 mb-4">
+          <div className="flex h-10 items-center gap-1">
+            <div className="flex min-w-0 flex-1 items-center gap-0.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-xs"
+                onClick={() => setDate(shiftISODate(date, -1))}
+              >
+                Prev
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-xs"
+                onClick={() => setDate(todayISODate())}
+              >
+                Today
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-xs"
+                onClick={() => setDate(shiftISODate(date, 1))}
+              >
+                Next
+              </Button>
+            </div>
 
-        {sheet === 'date' ? (
-          <div className="mb-4">
-            <DatePickerPanel
-              selected={date}
-              monthAnchor={monthAnchor}
-              totals={monthMap}
-              goal={goal}
-              onSelect={(next) => {
-                setDate(next)
-                setMonthAnchor(startOfMonth(next))
+            <button
+              type="button"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[15px] font-semibold hover:bg-muted"
+              onClick={() => {
+                setMonthAnchor(startOfMonth(date))
+                setSheet((s) => (s === 'date' ? 'none' : 'date'))
               }}
-              onMonthChange={setMonthAnchor}
-              onClose={() => setSheet('none')}
-            />
+            >
+              {formatDayLabel(date)}
+              <ChevronDown
+                className={cn(
+                  'h-3.5 w-3.5 transition-transform',
+                  sheet === 'date' && 'rotate-180'
+                )}
+              />
+            </button>
+
+            <div className="flex flex-1 justify-end">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-9 w-9 rounded-full p-0"
+                aria-label="Goals"
+                onClick={() => setSheet('goals')}
+              >
+                <Crosshair className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
-        ) : null}
+
+          {sheet === 'date' ? (
+            <>
+              <button
+                type="button"
+                className="fixed inset-0 z-20 cursor-default"
+                aria-label="Dismiss calendar"
+                onClick={() => setSheet('none')}
+              />
+              <div className="absolute left-0 right-0 top-full z-30 mt-2">
+                <DatePickerPanel
+                  selected={date}
+                  monthAnchor={monthAnchor}
+                  totals={monthMap}
+                  goal={goal}
+                  onSelect={(next) => {
+                    setDate(next)
+                    setMonthAnchor(startOfMonth(next))
+                  }}
+                  onMonthChange={setMonthAnchor}
+                  onClose={() => setSheet('none')}
+                />
+              </div>
+            </>
+          ) : null}
+        </div>
 
         <button
           type="button"
-          className="mb-5 w-full cursor-pointer rounded-2xl border border-border bg-card/60 p-4 text-left transition-colors hover:bg-card"
+          className="mb-5 flex h-[348px] w-full cursor-pointer flex-col rounded-2xl border border-border bg-card/60 p-4 text-left transition-colors hover:bg-card"
           onClick={() => setShowsWeekly((v) => !v)}
           aria-label={showsWeekly ? 'Show daily ring' : 'Show weekly chart'}
         >
-          {showsWeekly ? (
-            <WeeklyChart days={weekDays} totals={weekMap} goal={goal} />
-          ) : (
-            <CalorieRing consumed={consumed} goal={goal} />
-          )}
-          <p className="mt-2 text-center text-[11px] text-muted-foreground">
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            {showsWeekly ? (
+              <WeeklyChart days={weekDays} totals={weekMap} goal={goal} className="min-h-0" />
+            ) : (
+              <CalorieRing consumed={consumed} goal={goal} />
+            )}
+          </div>
+          <p className="mt-2 shrink-0 text-center text-[11px] text-muted-foreground">
             Tap to {showsWeekly ? 'show ring' : 'show week'}
           </p>
         </button>
 
-        <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="mb-3">
           <p className="text-sm font-medium text-muted-foreground">Food log</p>
-          <div className="flex gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setDate(shiftISODate(date, -1))}
-            >
-              Prev
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setDate(todayISODate())}
-            >
-              Today
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setDate(shiftISODate(date, 1))}
-            >
-              Next
-            </Button>
-          </div>
         </div>
 
         {(log?.entries.length ?? 0) === 0 ? (
