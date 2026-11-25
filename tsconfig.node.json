@@ -25,6 +25,7 @@
   ],
   "exclude": [
     "src/lib/platform.ts",
-    "src/lib/platform/**/*"
+    "src/lib/platform/**/*",
+    "src/lib/ai/**/*"
   ]
 }

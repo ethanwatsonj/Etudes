@@ -14,6 +14,12 @@ import type {
   TagalogVocabCard
 } from '../types/tagalog'
 import type { MediaFilter, MediaListResult } from '../types/media'
+import type { AiAvailability, AiCompleteInput, AiCompleteResult } from '../types/ai'
+import type {
+  SecretSlotId,
+  SecretStatus,
+  SecretsEncryptionInfo
+} from '../types/secrets'
 
 export interface EtudesMeta {
   schemaVersion: number
@@ -56,6 +62,17 @@ export interface EtudesApi {
   tagalogAppendProgress: (event: TagalogProgressEvent) => Promise<TagalogProgressEvent>
   mediaList: (filter?: MediaFilter) => Promise<MediaListResult>
   mediaReveal: (relativePath: string) => Promise<boolean>
+  /** Secrets — status/set/delete only; never returns raw key values to renderer */
+  secretsEncryption: () => Promise<SecretsEncryptionInfo>
+  secretsList: () => Promise<SecretStatus[]>
+  secretsSet: (
+    id: SecretSlotId,
+    value: string
+  ) => Promise<{ ok: true } | { ok: false; reason: string }>
+  secretsDelete: (id: SecretSlotId) => Promise<{ ok: true } | { ok: false; reason: string }>
+  /** AI provider hooks — stub until a real adapter is wired */
+  aiStatus: () => Promise<AiAvailability>
+  aiComplete: (input: AiCompleteInput) => Promise<AiCompleteResult | null>
   onDataChanged: (cb: (payload: { kind: DataChangeKind }) => void) => () => void
 }
 
@@ -87,5 +104,11 @@ export const IPC = {
   tagalogAppendProgress: 'tagalog:append-progress',
   mediaList: 'media:list',
   mediaReveal: 'media:reveal',
+  secretsEncryption: 'secrets:encryption',
+  secretsList: 'secrets:list',
+  secretsSet: 'secrets:set',
+  secretsDelete: 'secrets:delete',
+  aiStatus: 'ai:status',
+  aiComplete: 'ai:complete',
   dataChanged: 'data:changed'
 } as const

@@ -1,9 +1,12 @@
 import { ipcMain, shell } from 'electron'
 import { IPC } from '../../src/lib/ipc'
+import type { AiCompleteInput } from '../../src/types/ai'
 import type { CalorieQuickAdd } from '../../src/types/calories'
 import type { DiarySessionCompleteInput } from '../../src/types/diary-sessions'
 import type { MediaFilter } from '../../src/types/media'
+import type { SecretSlotId } from '../../src/types/secrets'
 import type { TagalogProfile, TagalogProgressEvent, TagalogResourceInput } from '../../src/types/tagalog'
+import { completeAi, getAiAvailability } from './ai/provider'
 import {
   ensureSchema,
   getSuggestedDataRoot,
@@ -22,6 +25,12 @@ import {
 } from './fs/diary-sessions-io'
 import { addCalorieEntry, deleteCalorieEntry, getCalorieDay } from './fs/calories-io'
 import { listMedia, resolveMediaAbsolute } from './fs/media-io'
+import {
+  deleteSecret,
+  getEncryptionInfo,
+  listSecretStatuses,
+  setSecret
+} from './secrets/store'
 import {
   appendTagalogProgress,
   getTagalogProfile,
@@ -117,4 +126,12 @@ export function registerIpc(): void {
     shell.showItemInFolder(abs)
     return true
   })
+
+  ipcMain.handle(IPC.secretsEncryption, () => getEncryptionInfo())
+  ipcMain.handle(IPC.secretsList, () => listSecretStatuses())
+  ipcMain.handle(IPC.secretsSet, (_e, id: SecretSlotId, value: string) => setSecret(id, value))
+  ipcMain.handle(IPC.secretsDelete, (_e, id: SecretSlotId) => deleteSecret(id))
+
+  ipcMain.handle(IPC.aiStatus, () => getAiAvailability())
+  ipcMain.handle(IPC.aiComplete, (_e, input: AiCompleteInput) => completeAi(input))
 }

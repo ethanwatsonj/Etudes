@@ -25,9 +25,19 @@ import type {
   TagalogVocabCard
 } from '@/types/tagalog'
 import type { MediaFilter, MediaItem } from '@/types/media'
+import { SECRET_SLOTS, type SecretSlotId, type SecretStatus } from '@/types/secrets'
 
 const STORAGE_KEY = 'etudes.web.v1'
+const SECRETS_STORAGE_KEY = 'etudes.web.secrets.v1'
 export const BROWSER_DATA_ROOT = 'browser://etudes-data'
+
+interface BrowserSecretEntry {
+  /** Browser mock only — plaintext in localStorage; Electron uses safeStorage */
+  value: string
+  updatedAt: string
+}
+
+type BrowserSecretsStore = Partial<Record<SecretSlotId, BrowserSecretEntry>>
 
 interface BrowserStore {
   prefs: EtudesPrefs
@@ -279,6 +289,20 @@ function loadStore(): BrowserStore {
 
 function saveStore(store: BrowserStore): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
+}
+
+function loadSecrets(): BrowserSecretsStore {
+  try {
+    const raw = localStorage.getItem(SECRETS_STORAGE_KEY)
+    if (!raw) return {}
+    return JSON.parse(raw) as BrowserSecretsStore
+  } catch {
+    return {}
+  }
+}
+
+function saveSecrets(secrets: BrowserSecretsStore): void {
+  localStorage.setItem(SECRETS_STORAGE_KEY, JSON.stringify(secrets))
 }
 
 function emptyCalorieDay(date: string): CalorieDayLog {
@@ -619,6 +643,71 @@ export function createBrowserEtudesApi(): EtudesApi {
     mediaReveal: async () => {
       console.info('[etudes:web] mediaReveal is a no-op in the browser annotate shell')
       return false
+    },
+
+    secretsEncryption: async () => ({
+      available: true,
+      reason: 'Browser annotate mock — secrets stay in localStorage (not safeStorage)'
+    }),
+
+    secretsList: async () => {
+      const secrets = loadSecrets()
+      return SECRET_SLOTS.map((id): SecretStatus => {
+        const entry = secrets[id]
+        return {
+          id,
+          configured: Boolean(entry?.value),
+          updatedAt: entry?.updatedAt ?? null
+        }
+      })
+    },
+
+    secretsSet: async (id, value) => {
+      if (!SECRET_SLOTS.includes(id)) {
+        return { ok: false as const, reason: `Unknown secret slot: ${id}` }
+      }
+      const trimmed = value.trim()
+      if (!trimmed) return { ok: false as const, reason: 'Secret value is empty' }
+      const secrets = loadSecrets()
+      secrets[id] = { value: trimmed, updatedAt: nowIso() }
+      saveSecrets(secrets)
+      return { ok: true as const }
+    },
+
+    secretsDelete: async (id) => {
+      if (!SECRET_SLOTS.includes(id)) {
+        return { ok: false as const, reason: `Unknown secret slot: ${id}` }
+      }
+      const secrets = loadSecrets()
+      delete secrets[id]
+      saveSecrets(secrets)
+      return { ok: true as const }
+    },
+
+    aiStatus: async () => {
+      const secrets = loadSecrets()
+      const hasKey = Boolean(secrets['ai.default']?.value)
+      if (!hasKey) {
+        return {
+          hasKey: false,
+          encryptionAvailable: true,
+          providerReady: false,
+          reason: 'Add an AI API key in Settings to enable AI hooks'
+        }
+      }
+      return {
+        hasKey: true,
+        encryptionAvailable: true,
+        providerReady: false,
+        reason: 'AI provider adapter not wired yet — key is stored in browser mock'
+      }
+    },
+
+    aiComplete: async () => {
+      const secrets = loadSecrets()
+      if (!secrets['ai.default']?.value) return null
+      // Stub: no vendor call in browser either
+      return null
     },
 
     onDataChanged: (cb) => {

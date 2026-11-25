@@ -188,7 +188,8 @@ export function TagalogView(): React.JSX.Element {
             </div>
             {!isTutorAvailable() ? (
               <p className="text-xs text-muted-foreground">
-                Tutor hooks are stubbed — AI / secrets land later. Practice still works offline.
+                Tutor hooks are stubbed — add an AI key in Settings; provider adapter comes next.
+                Practice still works offline.
               </p>
             ) : null}
           </section>
