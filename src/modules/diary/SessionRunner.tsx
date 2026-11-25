@@ -1,10 +1,19 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Check,
+  ExternalLink,
+  ListOrdered,
+  Pause,
+  Play,
+  Timer
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { DiaryEntry } from '@/types/diary'
 import type {
   DiarySessionDetail,
   DiarySessionDurationConfig,
+  DiarySessionKind,
   DiarySessionMode
 } from '@/types/diary-sessions'
 
@@ -36,6 +45,57 @@ function modeDuration(
   return mode.durationMinutes ?? session.durationMinutes
 }
 
+function kindLabel(kind: DiarySessionKind): string {
+  if (kind === 'timer') return 'Timer'
+  if (kind === 'guided') return 'Guided'
+  return 'Video'
+}
+
+function KindIcon({
+  kind,
+  className
+}: {
+  kind: DiarySessionKind
+  className?: string
+}): React.JSX.Element {
+  const props = { className: cn('size-4 shrink-0', className), strokeWidth: 1.75, 'aria-hidden': true as const }
+  if (kind === 'timer') return <Timer {...props} />
+  if (kind === 'guided') return <ListOrdered {...props} />
+  return <ExternalLink {...props} />
+}
+
+/** Soft end chime via Web Audio — no asset file required. */
+function playSoftChime(): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AudioCtx) return
+    const ctx = new AudioCtx()
+    const now = ctx.currentTime
+    const gain = ctx.createGain()
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.exponentialRampToValueAtTime(0.08, now + 0.02)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55)
+    gain.connect(ctx.destination)
+
+    for (const [offset, freq] of [
+      [0, 660],
+      [0.12, 880]
+    ] as const) {
+      const osc = ctx.createOscillator()
+      osc.type = 'sine'
+      osc.frequency.value = freq
+      osc.connect(gain)
+      osc.start(now + offset)
+      osc.stop(now + offset + 0.4)
+    }
+    window.setTimeout(() => void ctx.close(), 800)
+  } catch {
+    // Ignore — chime is optional.
+  }
+}
+
 export function SessionRunner({
   date,
   session,
@@ -62,10 +122,19 @@ export function SessionRunner({
               key={item.id}
               type="button"
               variant="secondary"
-              className="w-full justify-start"
+              className="h-auto w-full justify-start gap-3 px-3 py-3 text-left"
               onClick={() => setModeId(item.id)}
             >
-              {item.label}
+              <KindIcon kind={item.kind} className="text-muted-foreground" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{item.label}</span>
+                <span className="block text-[11px] font-normal text-muted-foreground">
+                  {kindLabel(item.kind)}
+                  {item.kind === 'video' && item.url ? ' · opens in browser' : null}
+                  {item.kind === 'guided' ? ' · in-app steps' : null}
+                  {item.kind === 'timer' ? ' · countdown' : null}
+                </span>
+              </span>
             </Button>
           ))}
         </div>
@@ -164,6 +233,24 @@ function RunnerShell({
   )
 }
 
+function ProgressTrack({ value }: { value: number }): React.JSX.Element {
+  const clamped = Math.min(1, Math.max(0, value))
+  return (
+    <div
+      className="h-1 w-full overflow-hidden rounded-full bg-muted"
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(clamped * 100)}
+    >
+      <div
+        className="h-full rounded-full bg-foreground/70 transition-[width] duration-300 ease-out"
+        style={{ width: `${clamped * 100}%` }}
+      />
+    </div>
+  )
+}
+
 function TimerRunner({
   date,
   session,
@@ -186,33 +273,50 @@ function TimerRunner({
     step: 5
   }
   const [minutes, setMinutes] = useState(config.default)
-  const [phase, setPhase] = useState<'setup' | 'running' | 'done'>('setup')
+  const [phase, setPhase] = useState<'setup' | 'running' | 'paused' | 'done'>('setup')
   const [remaining, setRemaining] = useState(config.default * 60)
+  const [totalSeconds, setTotalSeconds] = useState(config.default * 60)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const chimedRef = useRef(false)
 
   useEffect(() => {
     if (phase !== 'running') return
-    if (remaining <= 0) {
-      setPhase('done')
-      return
-    }
     const timer = window.setInterval(() => {
-      setRemaining((prev) => prev - 1)
+      setRemaining((prev) => Math.max(0, prev - 1))
     }, 1000)
     return () => window.clearInterval(timer)
+  }, [phase])
+
+  useEffect(() => {
+    if (phase === 'running' && remaining <= 0) {
+      setPhase('done')
+    }
   }, [phase, remaining])
 
-  async function complete(): Promise<void> {
+  useEffect(() => {
+    if (phase === 'done' && !chimedRef.current) {
+      chimedRef.current = true
+      playSoftChime()
+    }
+    if (phase === 'setup') chimedRef.current = false
+  }, [phase])
+
+  async function complete(partial = false): Promise<void> {
     setSaving(true)
     setError(null)
     try {
+      const loggedMinutes =
+        partial && totalSeconds > 0
+          ? Math.max(1, Math.round((totalSeconds - remaining) / 60))
+          : minutes
       const entry = await window.etudes.sessionsComplete({
         date,
         sessionId: session.id,
         modeId: mode.id,
-        minutes,
-        modeLabel: mode.label
+        minutes: loggedMinutes,
+        modeLabel: mode.label,
+        partial: partial || undefined
       })
       onCompleted(entry)
     } catch (err) {
@@ -221,6 +325,9 @@ function TimerRunner({
       setSaving(false)
     }
   }
+
+  const progress =
+    totalSeconds > 0 ? (totalSeconds - Math.max(0, remaining)) / totalSeconds : 0
 
   return (
     <RunnerShell
@@ -232,7 +339,7 @@ function TimerRunner({
       {phase === 'setup' ? (
         <div className="space-y-5">
           <p className="text-sm text-muted-foreground">
-            Pick a duration, then start the countdown.
+            Pick a duration, then start the countdown. Finishing logs to Done.
           </p>
           <div className="flex items-center justify-center gap-3">
             <Button
@@ -265,7 +372,10 @@ function TimerRunner({
             <Button
               type="button"
               onClick={() => {
-                setRemaining(minutes * 60)
+                const total = minutes * 60
+                setTotalSeconds(total)
+                setRemaining(total)
+                chimedRef.current = false
                 setPhase('running')
               }}
             >
@@ -275,29 +385,81 @@ function TimerRunner({
         </div>
       ) : null}
 
-      {phase === 'running' || phase === 'done' ? (
+      {phase === 'running' || phase === 'paused' || phase === 'done' ? (
         <div className="space-y-5">
-          <div className="py-6 text-center">
+          <ProgressTrack value={phase === 'done' ? 1 : progress} />
+          <div className="py-4 text-center">
             <p
               className={cn(
                 'font-mono text-5xl font-semibold tracking-tight tabular-nums',
-                phase === 'done' && 'text-muted-foreground'
+                phase === 'done' && 'text-muted-foreground',
+                phase === 'paused' && 'opacity-70'
               )}
             >
               {formatCountdown(remaining)}
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
-              {phase === 'done' ? 'Time’s up — log when you’re ready.' : `${minutes} min session`}
+              {phase === 'done'
+                ? 'Time’s up — log to Done when you’re ready.'
+                : phase === 'paused'
+                  ? 'Paused'
+                  : `${minutes} min session`}
             </p>
           </div>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="button" onClick={() => void complete()} disabled={saving}>
-              {saving ? 'Logging…' : 'Done'}
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {phase === 'done' ? (
+              <>
+                <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
+                  Cancel
+                </Button>
+                <Button type="button" onClick={() => void complete(false)} disabled={saving}>
+                  <Check className="size-4" strokeWidth={2} aria-hidden />
+                  {saving ? 'Logging…' : 'Log to Done'}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
+                  Cancel
+                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={saving}
+                    onClick={() => setPhase(phase === 'paused' ? 'running' : 'paused')}
+                  >
+                    {phase === 'paused' ? (
+                      <>
+                        <Play className="size-4" strokeWidth={2} aria-hidden />
+                        Resume
+                      </>
+                    ) : (
+                      <>
+                        <Pause className="size-4" strokeWidth={2} aria-hidden />
+                        Pause
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={saving}
+                    onClick={() => {
+                      const ok = window.confirm('Finish early and log a partial session to Done?')
+                      if (ok) void complete(true)
+                    }}
+                  >
+                    Finish early
+                  </Button>
+                  <Button type="button" onClick={() => void complete(false)} disabled={saving}>
+                    <Check className="size-4" strokeWidth={2} aria-hidden />
+                    {saving ? 'Logging…' : 'Log to Done'}
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       ) : null}
@@ -329,7 +491,7 @@ function GuidedRunner({
 
   async function finish(partial: boolean): Promise<void> {
     if (partial) {
-      const ok = window.confirm('Finish early and log a partial session?')
+      const ok = window.confirm('Finish early and log a partial session to Done?')
       if (!ok) return
     }
     setSaving(true)
@@ -368,6 +530,17 @@ function GuidedRunner({
       onBack={index === 0 ? onBack : undefined}
     >
       <div className="space-y-5">
+        <div className="flex items-center gap-1.5" aria-hidden>
+          {steps.map((_, i) => (
+            <span
+              key={i}
+              className={cn(
+                'h-1 flex-1 rounded-full transition-colors',
+                i < index ? 'bg-foreground/50' : i === index ? 'bg-foreground' : 'bg-muted'
+              )}
+            />
+          ))}
+        </div>
         <div>
           <h3 className="text-lg font-semibold">{step.title}</h3>
           {step.body ? (
@@ -406,7 +579,8 @@ function GuidedRunner({
               </>
             ) : (
               <Button type="button" disabled={saving} onClick={() => void finish(false)}>
-                {saving ? 'Logging…' : 'Done'}
+                <Check className="size-4" strokeWidth={2} aria-hidden />
+                {saving ? 'Logging…' : 'Log to Done'}
               </Button>
             )}
           </div>
@@ -472,12 +646,15 @@ function VideoRunner({
     <RunnerShell title={session.title} subtitle={mode.label} onClose={onClose} onBack={onBack}>
       <div className="space-y-5">
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Opens in your system browser. Come back here and mark complete when you’re done.
+          Opens in your system browser. Come back here and log to Done when you’re finished.
         </p>
         {url ? (
           <p className="truncate font-mono text-[11px] text-muted-foreground" title={url}>
             {url}
           </p>
+        ) : null}
+        {opened ? (
+          <p className="text-xs text-muted-foreground">Video opened — honor system until you log.</p>
         ) : null}
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
         <div className="flex flex-wrap justify-end gap-2">
@@ -485,10 +662,12 @@ function VideoRunner({
             Cancel
           </Button>
           <Button type="button" variant="secondary" onClick={() => void openVideo()}>
+            <ExternalLink className="size-4" strokeWidth={1.75} aria-hidden />
             {opened ? 'Open again' : 'Open video'}
           </Button>
           <Button type="button" disabled={saving} onClick={() => void complete()}>
-            {saving ? 'Logging…' : 'Mark complete'}
+            <Check className="size-4" strokeWidth={2} aria-hidden />
+            {saving ? 'Logging…' : 'Log to Done'}
           </Button>
         </div>
       </div>

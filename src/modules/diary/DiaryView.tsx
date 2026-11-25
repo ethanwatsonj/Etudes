@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  ListOrdered,
+  Plus,
+  Timer,
+  Trash2
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -10,8 +20,34 @@ import {
   type DiaryEntry,
   type DiaryListItem
 } from '@/types/diary'
-import type { DiarySessionDetail, DiarySessionTemplate } from '@/types/diary-sessions'
+import type {
+  DiarySessionDetail,
+  DiarySessionKind,
+  DiarySessionTemplate
+} from '@/types/diary-sessions'
 import { SessionRunner } from './SessionRunner'
+
+function sessionKindIcon(kind: DiarySessionKind): LucideIcon {
+  if (kind === 'timer') return Timer
+  if (kind === 'guided') return ListOrdered
+  return ExternalLink
+}
+
+function sessionLauncherHint(session: DiarySessionTemplate): string | null {
+  const kinds = Array.from(new Set(session.modes.map((mode) => mode.kind)))
+  if (kinds.length > 1) {
+    return kinds
+      .map((kind) => (kind === 'timer' ? 'Timer' : kind === 'guided' ? 'Guided' : 'Video'))
+      .join(' · ')
+  }
+  if (session.kind === 'timer' && session.durationMinutes) {
+    const { min, max } = session.durationMinutes
+    return min === max ? `${min} min` : `${min}–${max} min`
+  }
+  if (session.kind === 'guided') return 'Guided steps'
+  if (session.kind === 'video') return 'Opens video'
+  return null
+}
 
 /** Swap two same-list items (planned or done) by id; no-op at edges. */
 function moveWithinDoneState(
@@ -254,7 +290,7 @@ export function DiaryView(): React.JSX.Element {
     skipWatcherReload.current = true
     applyEntry(entry, selected)
     setActiveSession(null)
-    setStatus('Logged to day')
+    setStatus('Logged to Done')
     void refreshList()
   }
 
@@ -414,19 +450,37 @@ export function DiaryView(): React.JSX.Element {
               </p>
             ) : (
               <div className="flex flex-wrap gap-2">
-                {sessions.map((session) => (
-                  <Button
-                    key={session.id}
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    className="min-h-10 md:min-h-8"
-                    disabled={loading || startingSessionId === session.id}
-                    onClick={() => void startSession(session)}
-                  >
-                    {startingSessionId === session.id ? 'Opening…' : session.title}
-                  </Button>
-                ))}
+                {sessions.map((session) => {
+                  const hint = sessionLauncherHint(session)
+                  const KindGlyph = sessionKindIcon(session.kind)
+                  return (
+                    <Button
+                      key={session.id}
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="h-auto min-h-10 gap-2 px-3 py-2 md:min-h-8"
+                      disabled={loading || startingSessionId === session.id}
+                      onClick={() => void startSession(session)}
+                    >
+                      <KindGlyph
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                        strokeWidth={1.75}
+                        aria-hidden
+                      />
+                      <span className="text-left leading-tight">
+                        <span className="block">
+                          {startingSessionId === session.id ? 'Opening…' : session.title}
+                        </span>
+                        {hint ? (
+                          <span className="block text-[10px] font-normal text-muted-foreground">
+                            {hint}
+                          </span>
+                        ) : null}
+                      </span>
+                    </Button>
+                  )
+                })}
               </div>
             )}
           </section>
