@@ -762,7 +762,7 @@ function AccomplishmentSection({
                 <button
                   type="button"
                   className={cn(
-                    'flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full',
+                    'flex size-3.5 shrink-0 cursor-pointer items-center justify-center rounded-full',
                     doneList
                       ? 'bg-[#8ECCFA]/35 text-foreground'
                       : 'ring-1 ring-muted-foreground/30 hover:ring-foreground/40'
@@ -773,7 +773,7 @@ function AccomplishmentSection({
                   aria-label={doneList ? 'Mark planned' : 'Mark done'}
                   role="checkbox"
                 >
-                  {doneList ? <Check className="size-2.5" strokeWidth={2.75} aria-hidden /> : null}
+                  {doneList ? <Check className="size-2" strokeWidth={2.75} aria-hidden /> : null}
                 </button>
                 <button
                   type="button"
