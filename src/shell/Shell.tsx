@@ -20,22 +20,36 @@ const PRIMARY_NAV: { id: Exclude<ShellModule, 'settings'>; label: string; Icon: 
 
 const SETTINGS_NAV = { id: 'settings' as const, label: 'Settings', Icon: Settings }
 
-/** Narrow Interfere-style spaces rail (~52px). */
-const RAIL_WIDTH = 52
+/** Narrow Interfere-style spaces rail (~52px) on desktop. */
+const RAIL_WIDTH_DESKTOP = 52
 
 export function Shell({ module, onNavigate, children }: ShellProps): React.JSX.Element {
   return (
-    <div className="flex h-full bg-background text-foreground">
+    <div className="flex h-full flex-col bg-background text-foreground md:flex-row">
       <aside
-        className="flex shrink-0 flex-col border-r border-border bg-secondary"
-        style={{ width: RAIL_WIDTH }}
+        className={cn(
+          'flex shrink-0 border-border bg-secondary',
+          // Narrow: bottom tab bar (safe-area for notched phones)
+          'order-last border-t pb-[env(safe-area-inset-bottom)]',
+          // Desktop: left rail
+          'md:order-none md:border-t-0 md:border-r md:pb-0'
+        )}
+        style={{ ['--rail-w' as string]: `${RAIL_WIDTH_DESKTOP}px` }}
         aria-label="Spaces"
       >
         {/*
           Normal macOS titlebar owns window chrome (real traffic lights).
           No hiddenInset padding, no app-region drag, no custom light UI.
         */}
-        <nav className="flex flex-1 flex-col items-center gap-1 px-1.5 py-2">
+        <nav
+          className={cn(
+            'flex w-full items-stretch',
+            // Mobile: evenly spaced horizontal tabs
+            'justify-around gap-0.5 px-1 pt-1',
+            // Desktop: vertical icon column
+            'md:w-[var(--rail-w)] md:flex-1 md:flex-col md:items-center md:justify-start md:gap-1 md:px-1.5 md:py-2'
+          )}
+        >
           {PRIMARY_NAV.map((item) => (
             <SpaceButton
               key={item.id}
@@ -45,7 +59,7 @@ export function Shell({ module, onNavigate, children }: ShellProps): React.JSX.E
               onClick={() => onNavigate(item.id)}
             />
           ))}
-          <div className="flex-1" aria-hidden />
+          <div className="hidden flex-1 md:block" aria-hidden />
           <SpaceButton
             label={SETTINGS_NAV.label}
             Icon={SETTINGS_NAV.Icon}
@@ -54,7 +68,7 @@ export function Shell({ module, onNavigate, children }: ShellProps): React.JSX.E
           />
         </nav>
       </aside>
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-auto">{children}</div>
       </main>
     </div>
@@ -70,21 +84,26 @@ interface SpaceButtonProps {
 
 function SpaceButton({ label, Icon, active, onClick }: SpaceButtonProps): React.JSX.Element {
   return (
-    <div className="group relative flex w-full justify-center">
+    <div className="group relative flex min-w-0 flex-1 justify-center md:w-full md:flex-none">
       <button
         type="button"
         aria-label={label}
         aria-current={active ? 'page' : undefined}
         title={label}
         className={cn(
-          'flex size-9 cursor-pointer items-center justify-center rounded-md transition-colors',
+          'flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md transition-colors',
+          // ≥44px touch target on phone; compact on desktop rail
+          'min-h-11 w-full max-w-16 py-1.5 md:size-9 md:max-w-none md:py-0',
           active
             ? 'bg-muted text-foreground'
             : 'bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'
         )}
         onClick={onClick}
       >
-        <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
+        <Icon className="size-5 md:size-[18px]" strokeWidth={1.75} aria-hidden />
+        <span className="max-w-full truncate px-0.5 text-[10px] font-medium leading-none md:hidden">
+          {label === 'Accomplishments' ? 'Days' : label}
+        </span>
       </button>
       <span
         role="tooltip"
@@ -93,7 +112,9 @@ function SpaceButton({ label, Icon, active, onClick }: SpaceButtonProps): React.
           'whitespace-nowrap rounded-md border border-border bg-card px-2 py-1',
           'text-[11px] font-medium text-foreground shadow-sm',
           'opacity-0 transition-opacity duration-100',
-          'group-hover:opacity-100 peer-focus-visible:opacity-100'
+          'group-hover:opacity-100',
+          // Tooltips only make sense beside the desktop rail
+          'hidden md:block'
         )}
       >
         {label}
@@ -117,31 +138,42 @@ export function SettingsView({
 
   return (
     // Block layout (not nested flex row): avoids flex-shrink + break-* collapsing to ~1ch.
-    <div className="box-border w-full max-w-2xl px-8 py-8">
-      <div className="flex flex-col gap-6">
+    <div className="box-border w-full max-w-2xl px-4 py-6 md:px-8 md:py-8">
+      <div className="flex flex-col gap-5 md:gap-6">
         <div>
-          <h2 className="text-xl font-semibold">Settings</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Data root and schema only for v1.</p>
+          <h2 className="text-xl font-semibold tracking-tight md:text-xl">Settings</h2>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            Data root and schema only for v1.
+          </p>
         </div>
-        <div className="min-w-0 space-y-2 rounded-md border border-border bg-card p-4">
+        <div className="min-w-0 space-y-3 rounded-md border border-border bg-card p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Data root</p>
-          <p className="truncate font-mono text-xs" title={dataRoot}>
+          <p className="break-all font-mono text-sm leading-relaxed md:text-xs" title={dataRoot}>
             {dataRoot}
           </p>
           <p className="text-sm text-muted-foreground">
             Schema version: {schemaVersion ?? '—'}
           </p>
           {!electron ? (
-            <p className="text-xs leading-relaxed text-muted-foreground">
+            <p className="text-sm leading-relaxed text-muted-foreground md:text-xs">
               Browser annotate shell — mock storage in localStorage, not real files.
             </p>
           ) : null}
-          <div className="flex flex-wrap gap-2 pt-2">
-            <Button variant="outline" onClick={onChangeRoot} disabled={!electron}>
+          <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap">
+            <Button
+              variant="outline"
+              className="min-h-11 w-full sm:w-auto md:min-h-10"
+              onClick={onChangeRoot}
+              disabled={!electron}
+            >
               Change folder…
             </Button>
             {electron ? (
-              <Button variant="secondary" onClick={() => void window.etudes.openDataRoot()}>
+              <Button
+                variant="secondary"
+                className="min-h-11 w-full sm:w-auto md:min-h-10"
+                onClick={() => void window.etudes.openDataRoot()}
+              >
                 Open in Finder
               </Button>
             ) : null}

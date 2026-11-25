@@ -52,17 +52,19 @@ export function CaloriesView(): React.JSX.Element {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-8">
-      <div className="flex items-end justify-between gap-4">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4 md:gap-6 md:p-8">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
         <div>
-          <h2 className="text-xl font-semibold">Calories</h2>
-          <p className="mt-1 text-sm text-muted-foreground">JSONL daily log — append-friendly.</p>
+          <h2 className="text-xl font-semibold tracking-tight">Calories</h2>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            JSONL daily log — append-friendly.
+          </p>
         </div>
         <Input
           type="date"
           value={date}
           onChange={(e) => setDate(e.target.value)}
-          className="w-40"
+          className="h-11 w-full text-base sm:w-44 md:h-9 md:text-[13px]"
         />
       </div>
 
@@ -73,7 +75,7 @@ export function CaloriesView(): React.JSX.Element {
       </div>
 
       <form
-        className="grid grid-cols-[1fr_96px_120px_auto] gap-2"
+        className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_96px_120px_auto]"
         onSubmit={(e) => {
           e.preventDefault()
           void addEntry()
@@ -83,6 +85,7 @@ export function CaloriesView(): React.JSX.Element {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Food"
+          className="h-11 text-base md:h-9 md:text-[13px]"
           required
         />
         <Input
@@ -92,10 +95,11 @@ export function CaloriesView(): React.JSX.Element {
           value={kcal}
           onChange={(e) => setKcal(e.target.value)}
           placeholder="kcal"
+          className="h-11 text-base md:h-9 md:text-[13px]"
           required
         />
         <select
-          className="h-9 rounded-md border border-input bg-card px-2 text-sm app-no-drag"
+          className="h-11 rounded-md border border-input bg-card px-2 text-base app-no-drag md:h-9 md:text-sm"
           value={meal ?? ''}
           onChange={(e) => setMeal((e.target.value || null) as MealSlot)}
         >
@@ -105,7 +109,7 @@ export function CaloriesView(): React.JSX.Element {
           <option value="dinner">Dinner</option>
           <option value="snack">Snack</option>
         </select>
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" className="min-h-11 md:min-h-10" disabled={busy}>
           Add
         </Button>
       </form>
@@ -115,7 +119,10 @@ export function CaloriesView(): React.JSX.Element {
           <li className="px-4 py-6 text-sm text-muted-foreground">No entries for this day.</li>
         ) : (
           log!.entries.map((entry) => (
-            <li key={entry.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+            <li
+              key={entry.id}
+              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
+            >
               <div className="min-w-0">
                 <p className="truncate font-medium">{entry.name}</p>
                 <p className="text-xs text-muted-foreground">
@@ -124,7 +131,12 @@ export function CaloriesView(): React.JSX.Element {
               </div>
               <div className="flex items-center gap-3">
                 <span className="tabular-nums">{entry.kcal}</span>
-                <Button size="sm" variant="ghost" onClick={() => void remove(entry.id)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="min-h-10 md:min-h-8"
+                  onClick={() => void remove(entry.id)}
+                >
                   Remove
                 </Button>
               </div>

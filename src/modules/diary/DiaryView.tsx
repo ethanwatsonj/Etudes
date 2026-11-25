@@ -203,35 +203,49 @@ export function DiaryView(): React.JSX.Element {
   const hasEntry = entry !== null
 
   return (
-    <div className="flex h-full min-h-0">
-      <div className="flex w-60 shrink-0 flex-col border-r border-border bg-secondary/40">
-        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-3">
+    <div className="flex h-full min-h-0 flex-col md:flex-row">
+      <div
+        className={cn(
+          'flex shrink-0 flex-col border-border bg-secondary/40',
+          'border-b md:w-60 md:border-b-0 md:border-r'
+        )}
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5 md:py-3">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Days</p>
-          <Button size="sm" variant="secondary" onClick={() => void ensureToday()}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="min-h-10 md:min-h-8"
+            onClick={() => void ensureToday()}
+          >
             Today
           </Button>
         </div>
-        <ul className="flex-1 overflow-auto p-2">
+        {/* Phone: horizontal day chips; desktop: vertical list */}
+        <ul className="flex gap-1 overflow-x-auto p-2 md:flex-1 md:flex-col md:overflow-auto">
           {items.length === 0 ? (
-            <li className="px-2 py-4 text-xs leading-relaxed text-muted-foreground">
+            <li className="px-2 py-3 text-sm leading-relaxed text-muted-foreground md:py-4 md:text-xs">
               No days yet. Start with Today.
             </li>
           ) : (
             items.map((item) => (
-              <li key={item.date}>
+              <li key={item.date} className="shrink-0 md:w-full">
                 <button
                   type="button"
                   className={cn(
-                    'w-full cursor-pointer rounded-md px-2.5 py-2 text-left transition-colors',
+                    'cursor-pointer rounded-md px-3 py-2.5 text-left transition-colors md:w-full md:px-2.5 md:py-2',
+                    'min-h-11 min-w-[9.5rem] md:min-h-0 md:min-w-0',
                     selected === item.date ? 'bg-card shadow-sm' : 'hover:bg-card/70'
                   )}
                   onClick={() => setSelected(item.date)}
                 >
                   <span className="block truncate text-sm font-medium">{item.title}</span>
                   <span className="mt-0.5 flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] text-muted-foreground">{item.date}</span>
+                    <span className="font-mono text-xs text-muted-foreground md:text-[11px]">
+                      {item.date}
+                    </span>
                     {item.accomplishmentCount > 0 ? (
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground md:text-[11px]">
                         {item.accomplishmentCount}
                       </span>
                     ) : null}
@@ -243,26 +257,31 @@ export function DiaryView(): React.JSX.Element {
         </ul>
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center justify-between gap-3 border-b border-border px-6 py-3">
-          <div>
-            <p className="text-sm font-medium">{formatDayLabel(selected)}</p>
-            <p className="font-mono text-[11px] text-muted-foreground">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 md:gap-3 md:px-6">
+          <div className="min-w-0">
+            <p className="text-base font-medium md:text-sm">{formatDayLabel(selected)}</p>
+            <p className="font-mono text-xs text-muted-foreground md:text-[11px]">
               {selected}
               {isToday ? ' · today' : ''}
               {!hasEntry && !loading ? ' · new' : ''}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {status ? <span className="text-xs text-muted-foreground">{status}</span> : null}
             {dirty ? <span className="text-xs text-muted-foreground">Unsaved</span> : null}
-            <Button size="sm" disabled={saving || loading} onClick={() => void save()}>
+            <Button
+              size="sm"
+              className="min-h-10 min-w-20 md:min-h-8"
+              disabled={saving || loading}
+              onClick={() => void save()}
+            >
               {saving ? 'Saving…' : hasEntry ? 'Save' : 'Create'}
             </Button>
           </div>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto p-6">
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto p-4 md:p-6">
           <Input
             value={title}
             onChange={(e) => {
@@ -270,7 +289,7 @@ export function DiaryView(): React.JSX.Element {
               markDirty()
             }}
             placeholder="Day title"
-            className="h-11 border-0 bg-transparent px-0 text-xl font-semibold shadow-none focus-visible:ring-0"
+            className="h-12 border-0 bg-transparent px-0 text-xl font-semibold shadow-none focus-visible:ring-0 md:h-11"
             disabled={loading}
           />
 
@@ -279,12 +298,12 @@ export function DiaryView(): React.JSX.Element {
               <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Sessions
               </h2>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground md:text-[11px]">
                 {sessions.length === 0 ? 'None yet' : 'Launch & log'}
               </span>
             </div>
             {sessions.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-sm leading-relaxed text-muted-foreground">
                 Session templates appear under diary/sessions/ in your data folder.
               </p>
             ) : (
@@ -295,6 +314,7 @@ export function DiaryView(): React.JSX.Element {
                     type="button"
                     size="sm"
                     variant="secondary"
+                    className="min-h-10 md:min-h-8"
                     disabled={loading || startingSessionId === session.id}
                     onClick={() => void startSession(session)}
                   >
@@ -310,7 +330,7 @@ export function DiaryView(): React.JSX.Element {
               <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Accomplishments
               </h2>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground md:text-[11px]">
                 {accomplishments.length === 0
                   ? 'None yet'
                   : `${accomplishments.length} item${accomplishments.length === 1 ? '' : 's'}`}
@@ -319,21 +339,24 @@ export function DiaryView(): React.JSX.Element {
 
             <ul className="space-y-2">
               {accomplishments.map((item, index) => (
-                <li key={item.id} className="flex items-start gap-2">
-                  <span className="mt-2 w-5 shrink-0 text-right font-mono text-[11px] text-muted-foreground">
+                <li
+                  key={item.id}
+                  className="flex flex-col gap-2 sm:flex-row sm:items-start"
+                >
+                  <span className="hidden w-5 shrink-0 text-right font-mono text-[11px] text-muted-foreground sm:mt-2.5 sm:block">
                     {index + 1}
                   </span>
                   <Input
                     value={item.text}
                     onChange={(e) => updateAccomplishment(item.id, e.target.value)}
-                    className="flex-1"
+                    className="h-11 flex-1 text-base md:h-9 md:text-[13px]"
                     disabled={loading}
                   />
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="shrink-0 text-muted-foreground"
+                    className="min-h-10 shrink-0 self-end text-muted-foreground sm:self-start md:min-h-8"
                     onClick={() => removeAccomplishment(item.id)}
                     disabled={loading}
                     aria-label="Remove accomplishment"
@@ -344,7 +367,7 @@ export function DiaryView(): React.JSX.Element {
               ))}
             </ul>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <label htmlFor={draftInputId} className="sr-only">
                 Add accomplishment
               </label>
@@ -359,12 +382,14 @@ export function DiaryView(): React.JSX.Element {
                   }
                 }}
                 placeholder="Add an accomplishment…"
+                className="h-11 text-base md:h-9 md:text-[13px]"
                 disabled={loading}
               />
               <Button
                 type="button"
                 size="sm"
                 variant="secondary"
+                className="min-h-11 w-full sm:w-auto md:min-h-8"
                 onClick={addAccomplishment}
                 disabled={loading || !draft.trim()}
               >
@@ -384,7 +409,7 @@ export function DiaryView(): React.JSX.Element {
                 markDirty()
               }}
               placeholder="Optional notes for the day…"
-              className="min-h-[200px] flex-1 resize-none leading-relaxed"
+              className="min-h-[200px] flex-1 resize-none text-base leading-relaxed md:text-[13px]"
               disabled={loading}
             />
           </section>

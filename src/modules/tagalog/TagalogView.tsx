@@ -116,11 +116,11 @@ export function TagalogView(): React.JSX.Element {
   ]
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-8">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 md:gap-6 md:p-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold">Tagalog</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <h2 className="text-xl font-semibold tracking-tight">Tagalog</h2>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             File-backed learning stubs — profile, resources, practice loops.
           </p>
         </div>
@@ -133,7 +133,7 @@ export function TagalogView(): React.JSX.Element {
             key={item.id}
             type="button"
             className={cn(
-              'cursor-pointer rounded-md px-3 py-1.5 text-sm transition-colors',
+              'min-h-10 cursor-pointer rounded-md px-3 py-2 text-sm transition-colors md:min-h-0 md:py-1.5',
               pane === item.id
                 ? 'bg-card text-foreground'
                 : 'text-muted-foreground hover:bg-card/70 hover:text-foreground'
@@ -219,7 +219,7 @@ export function TagalogView(): React.JSX.Element {
                 key={item.id}
                 type="button"
                 className={cn(
-                  'cursor-pointer rounded-md px-3 py-1.5 text-sm transition-colors',
+                  'min-h-10 cursor-pointer rounded-md px-3 py-2 text-sm transition-colors md:min-h-0 md:py-1.5',
                   practiceTab === item.id
                     ? 'bg-card text-foreground'
                     : 'text-muted-foreground hover:bg-card/70 hover:text-foreground'
