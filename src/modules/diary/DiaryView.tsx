@@ -210,8 +210,7 @@ export function DiaryView(): React.JSX.Element {
           'border-b md:w-60 md:border-b-0 md:border-r'
         )}
       >
-        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5 md:py-3">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Days</p>
+        <div className="flex items-center justify-end gap-2 border-b border-border px-3 py-2.5 md:py-3">
           <Button
             size="sm"
             variant="secondary"
@@ -235,7 +234,7 @@ export function DiaryView(): React.JSX.Element {
                   className={cn(
                     'cursor-pointer rounded-md px-3 py-2.5 text-left transition-colors md:w-full md:px-2.5 md:py-2',
                     'min-h-11 min-w-[9.5rem] md:min-h-0 md:min-w-0',
-                    selected === item.date ? 'bg-card shadow-sm' : 'hover:bg-card/70'
+                    selected === item.date ? 'bg-muted' : 'hover:bg-muted/50'
                   )}
                   onClick={() => setSelected(item.date)}
                 >

@@ -319,15 +319,8 @@ export function MediaView(): React.JSX.Element {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:gap-6 md:p-8">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight">Media</h2>
-          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            Browse images, music, and videos under{' '}
-            <span className="font-mono text-[12px]">{rootRelative}/</span>. Suggest
-            organize proposes a tidy name and folder — nothing moves until you Accept.
-          </p>
-        </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="text-xl font-semibold tracking-tight">Media</h2>
         {electron ? (
           <Button
             variant="outline"

@@ -42,25 +42,30 @@ const MOBILE_SPACES: SpaceItem[] = [
 const RAIL_WIDTH_DESKTOP = 52
 
 export function Shell({ module, onNavigate, children }: ShellProps): React.JSX.Element {
+  const electron = isElectron()
+
   function go(next: ShellModule): void {
     onNavigate(next)
   }
 
   return (
     <div className="flex h-full flex-col bg-background text-foreground md:flex-row">
-      {/* Desktop: left icon rail only (unchanged). Hidden on narrow. */}
+      {/* Desktop: left icon rail only. Hidden on narrow. */}
       <aside
-        className="hidden shrink-0 border-r border-border bg-secondary md:flex"
+        className={cn(
+          'hidden shrink-0 border-r border-border bg-secondary md:flex',
+          // Electron: unused rail chrome is draggable; buttons use app-no-drag.
+          electron && 'app-drag'
+        )}
         style={{ ['--rail-w' as string]: `${RAIL_WIDTH_DESKTOP}px` }}
         aria-label="Spaces"
       >
         {/*
-          Normal macOS titlebar owns window chrome (real traffic lights).
-          No hiddenInset padding, no app-region drag, no custom light UI.
+          Default macOS titlebar owns traffic lights (no hiddenInset).
+          No branded “Etudes” strip, no empty dedicated titlebar row —
+          drag only on unused rail chrome around controls.
         */}
-        <nav
-          className="flex w-[var(--rail-w)] flex-1 flex-col items-center justify-start gap-1 px-1.5 py-2"
-        >
+        <nav className="flex w-[var(--rail-w)] flex-1 flex-col items-center justify-start gap-1 px-1.5 py-2">
           {DESKTOP_PRIMARY.map((item) => (
             <SpaceButton
               key={item.id}
@@ -85,7 +90,8 @@ export function Shell({ module, onNavigate, children }: ShellProps): React.JSX.E
         <header
           className={cn(
             'flex shrink-0 items-center border-b border-border bg-background px-2 py-1 md:hidden',
-            'pt-[max(0.25rem,env(safe-area-inset-top))]'
+            'pt-[max(0.25rem,env(safe-area-inset-top))]',
+            electron && 'app-drag'
           )}
         >
           <SpaceSwitcher module={module} onNavigate={go} />
@@ -135,7 +141,7 @@ function SpaceSwitcher({ module, onNavigate }: SpaceSwitcherProps): React.JSX.El
   }
 
   return (
-    <div ref={rootRef} className="relative min-w-0">
+    <div ref={rootRef} className="relative min-w-0 app-no-drag">
       <button
         type="button"
         aria-label={`Space: ${current.label}`}
@@ -229,7 +235,7 @@ function SpaceButton({ label, Icon, active, onClick }: SpaceButtonProps): React.
         aria-current={active ? 'page' : undefined}
         title={label}
         className={cn(
-          'flex size-9 cursor-pointer flex-col items-center justify-center rounded-md transition-colors',
+          'app-no-drag flex size-9 cursor-pointer flex-col items-center justify-center rounded-md transition-colors',
           active
             ? 'bg-muted text-foreground'
             : 'bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'

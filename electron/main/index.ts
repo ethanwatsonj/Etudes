@@ -19,8 +19,9 @@ function createWindow(): void {
     height: 720,
     minWidth: 800,
     minHeight: 560,
-    // Default (normal) macOS title bar — real traffic lights, no hiddenInset /
-    // trafficLightPosition hacks. Icon rail sits under the native chrome.
+    // Default macOS title bar + traffic lights (no hiddenInset / custom lights).
+    // Blank title — no branded “Etudes” chrome; drag via unused rail regions.
+    title: '',
     backgroundColor: '#f7f7f5',
     show: false,
     webPreferences: {
@@ -29,6 +30,11 @@ function createWindow(): void {
       nodeIntegration: false,
       sandbox: false
     }
+  })
+
+  // Keep the native bar title blank if the document <title> tries to set it.
+  mainWindow.on('page-title-updated', (event) => {
+    event.preventDefault()
   })
 
   mainWindow.on('ready-to-show', () => {
