@@ -133,7 +133,7 @@ export function TagalogView(): React.JSX.Element {
             key={item.id}
             type="button"
             className={cn(
-              'rounded-md px-3 py-1.5 text-sm transition-colors',
+              'cursor-pointer rounded-md px-3 py-1.5 text-sm transition-colors',
               pane === item.id
                 ? 'bg-card text-foreground'
                 : 'text-muted-foreground hover:bg-card/70 hover:text-foreground'
@@ -219,7 +219,7 @@ export function TagalogView(): React.JSX.Element {
                 key={item.id}
                 type="button"
                 className={cn(
-                  'rounded-md px-3 py-1.5 text-sm transition-colors',
+                  'cursor-pointer rounded-md px-3 py-1.5 text-sm transition-colors',
                   practiceTab === item.id
                     ? 'bg-card text-foreground'
                     : 'text-muted-foreground hover:bg-card/70 hover:text-foreground'

@@ -12,8 +12,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         className={cn(
-          'inline-flex items-center justify-center rounded-md text-[15px] font-semibold transition-colors',
-          'disabled:pointer-events-none disabled:opacity-50 app-no-drag',
+          'inline-flex cursor-pointer items-center justify-center rounded-md text-[15px] font-semibold transition-colors',
+          'disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 app-no-drag',
           variant === 'default' && 'bg-primary text-primary-foreground hover:brightness-95',
           variant === 'secondary' &&
             'border border-border bg-card text-secondary-foreground hover:bg-muted',

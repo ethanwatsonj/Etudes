@@ -181,7 +181,7 @@ export function DiaryView(): React.JSX.Element {
                 <button
                   type="button"
                   className={cn(
-                    'w-full rounded-md px-2.5 py-2 text-left transition-colors',
+                    'w-full cursor-pointer rounded-md px-2.5 py-2 text-left transition-colors',
                     selected === item.date ? 'bg-card shadow-sm' : 'hover:bg-card/70'
                   )}
                   onClick={() => setSelected(item.date)}
