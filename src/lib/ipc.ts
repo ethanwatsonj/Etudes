@@ -4,7 +4,16 @@ import type {
   DiarySessionDetail,
   DiarySessionTemplate
 } from '../types/diary-sessions'
-import type { CalorieDayLog, CalorieQuickAdd } from '../types/calories'
+import type {
+  CalorieDayLog,
+  CalorieDayTotal,
+  CalorieGoals,
+  CalorieGoalsInput,
+  CalorieQuickAdd,
+  CalorieUpdateInput,
+  SavedFood,
+  WeightEntry
+} from '../types/calories'
 import type {
   TagalogProfile,
   TagalogProgressEvent,
@@ -51,7 +60,15 @@ export interface EtudesApi {
   openExternal: (url: string) => Promise<boolean>
   caloriesGetDay: (date: string) => Promise<CalorieDayLog>
   caloriesAdd: (date: string, entry: CalorieQuickAdd) => Promise<CalorieDayLog>
+  caloriesUpdate: (date: string, id: string, input: CalorieUpdateInput) => Promise<CalorieDayLog>
   caloriesDelete: (date: string, id: string) => Promise<CalorieDayLog>
+  caloriesListDayTotals: (start: string, end: string) => Promise<CalorieDayTotal[]>
+  caloriesGetGoals: () => Promise<CalorieGoals>
+  caloriesSaveGoals: (input: CalorieGoalsInput) => Promise<CalorieGoals>
+  caloriesListFoods: () => Promise<SavedFood[]>
+  caloriesUpsertFood: (input: { name: string; kcal: number; id?: string }) => Promise<SavedFood[]>
+  caloriesDeleteFood: (id: string) => Promise<SavedFood[]>
+  caloriesListWeights: () => Promise<WeightEntry[]>
   tagalogGetProfile: () => Promise<TagalogProfile>
   tagalogSaveProfile: (input: Partial<TagalogProfile>) => Promise<TagalogProfile>
   tagalogListResources: () => Promise<TagalogResource[]>
@@ -93,7 +110,15 @@ export const IPC = {
   openExternal: 'shell:open-external',
   caloriesGetDay: 'calories:get-day',
   caloriesAdd: 'calories:add',
+  caloriesUpdate: 'calories:update',
   caloriesDelete: 'calories:delete',
+  caloriesListDayTotals: 'calories:list-day-totals',
+  caloriesGetGoals: 'calories:get-goals',
+  caloriesSaveGoals: 'calories:save-goals',
+  caloriesListFoods: 'calories:list-foods',
+  caloriesUpsertFood: 'calories:upsert-food',
+  caloriesDeleteFood: 'calories:delete-food',
+  caloriesListWeights: 'calories:list-weights',
   tagalogGetProfile: 'tagalog:get-profile',
   tagalogSaveProfile: 'tagalog:save-profile',
   tagalogListResources: 'tagalog:list-resources',

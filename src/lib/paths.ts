@@ -18,6 +18,18 @@ export function caloriesRelativePath(date: string): string {
   return `calories/logs/${y}/${m}/${date}.jsonl`
 }
 
+export function caloriesFoodsRelativePath(): string {
+  return 'calories/foods.json'
+}
+
+export function caloriesGoalsRelativePath(): string {
+  return 'calories/goals.json'
+}
+
+export function caloriesWeightsRelativePath(): string {
+  return 'calories/weights.jsonl'
+}
+
 export function tagalogProfileRelativePath(): string {
   return 'tagalog/profile.yaml'
 }
