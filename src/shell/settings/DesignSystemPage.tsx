@@ -20,7 +20,7 @@ const TYPE_SAMPLES = [
   { name: 'Label', size: 'var(--grabbit-type-label)', weight: 500 },
   { name: 'Button', size: 'var(--grabbit-type-button)', weight: 600 },
   { name: 'Body', size: 'var(--grabbit-type-body)', weight: 500 },
-  { name: 'Body md', size: 'var(--grabbit-type-body-md)', weight: 500 },
+  { name: 'Body md', size: 'var(--grabbit-type-body-md)', weight: 400 },
   { name: 'Title', size: 'var(--grabbit-type-title)', weight: 600 }
 ] as const
 
@@ -197,7 +197,7 @@ export function DesignSystemPage(): React.JSX.Element {
           >
             {`--grabbit-font-sans: 'Geist', sans-serif;
 --grabbit-font-mono: 'Geist Mono', monospace;
---grabbit-type-body-md / text-body-md + font-body-md /* Geist Medium @ body */
+--grabbit-type-body-md / text-body-md + font-body-md /* weight 400 */
 --etudes-accent: var(--grabbit-blue-2); /* #8ECCFA */
 --etudes-font-display: var(--grabbit-font-sans);`}
           </pre>
