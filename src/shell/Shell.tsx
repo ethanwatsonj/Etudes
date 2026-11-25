@@ -24,15 +24,12 @@ export function Shell({ module, onNavigate, dataRoot, children }: ShellProps): R
   return (
     <div className="flex h-full bg-background text-foreground">
       <aside className="flex w-52 shrink-0 flex-col border-r border-border bg-secondary">
+        {/* Drag strip only — no brand label; keep height + traffic-light padding for chrome */}
         <div
-          className={cn(
-            'app-drag flex h-12 items-end pb-2 pr-4',
-            electron ? null : 'pl-4'
-          )}
+          className={cn('app-drag h-12 shrink-0', electron ? null : 'pl-4')}
           style={electron ? { paddingLeft: TRAFFIC_LIGHT_PAD_LEFT } : undefined}
-        >
-          <span className="app-no-drag text-[15px] font-semibold tracking-tight">Etudes</span>
-        </div>
+          aria-hidden
+        />
         <nav className="flex flex-1 flex-col gap-1 p-2">
           {NAV.map((item) => (
             <button
