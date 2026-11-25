@@ -58,6 +58,7 @@ function createWindow(): void {
     // Dev launches as "Electron" in the Dock — steal focus so the window isn't buried.
     if (process.platform === 'darwin') {
       app.focus({ steal: true })
+      app.dock?.bounce('critical')
     }
     mainWindow?.show()
     mainWindow?.focus()
