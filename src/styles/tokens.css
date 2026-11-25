@@ -1,0 +1,14 @@
+:root {
+  /* REPLACE: Ethan — brand & visual direction */
+  --etudes-bg: #f7f7f5;
+  --etudes-fg: #1a1a1a;
+  --etudes-muted: #6b6b6b;
+  --etudes-border: #e4e4e0;
+  --etudes-accent: #2f2f2f; /* neutral stand-in; not purple */
+  --etudes-accent-fg: #f7f7f5;
+  --etudes-surface: #ffffff;
+  --etudes-sidebar: #f0f0ec;
+  --etudes-radius: 8px;
+  --etudes-font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --etudes-font-display: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+}

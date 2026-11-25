@@ -1,0 +1,22 @@
+:root {
+  --background: var(--etudes-bg);
+  --foreground: var(--etudes-fg);
+  --card: var(--etudes-surface);
+  --card-foreground: var(--etudes-fg);
+  --popover: var(--etudes-surface);
+  --popover-foreground: var(--etudes-fg);
+  --primary: var(--etudes-accent);
+  --primary-foreground: var(--etudes-accent-fg);
+  --secondary: var(--etudes-sidebar);
+  --secondary-foreground: var(--etudes-fg);
+  --muted: var(--etudes-sidebar);
+  --muted-foreground: var(--etudes-muted);
+  --accent: var(--etudes-sidebar);
+  --accent-foreground: var(--etudes-fg);
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --border: var(--etudes-border);
+  --input: var(--etudes-border);
+  --ring: var(--etudes-accent);
+  --radius: var(--etudes-radius);
+}
