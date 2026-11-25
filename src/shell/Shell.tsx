@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { isElectron, TRAFFIC_LIGHT_PAD_LEFT } from '@/lib/platform'
 
 export type ShellModule = 'diary' | 'calories' | 'settings'
 
@@ -17,10 +18,18 @@ const NAV: { id: ShellModule; label: string }[] = [
 ]
 
 export function Shell({ module, onNavigate, dataRoot, children }: ShellProps): React.JSX.Element {
+  const electron = isElectron()
+
   return (
     <div className="flex h-full bg-background text-foreground">
       <aside className="flex w-52 shrink-0 flex-col border-r border-border bg-secondary">
-        <div className="app-drag flex h-12 items-end px-4 pb-2">
+        <div
+          className={cn(
+            'app-drag flex h-12 items-end pb-2 pr-4',
+            electron ? null : 'pl-4'
+          )}
+          style={electron ? { paddingLeft: TRAFFIC_LIGHT_PAD_LEFT } : undefined}
+        >
           <span className="app-no-drag text-[15px] font-semibold tracking-tight">Etudes</span>
         </div>
         <nav className="flex flex-1 flex-col gap-1 p-2">
@@ -65,25 +74,39 @@ export function SettingsView({
   schemaVersion,
   onChangeRoot
 }: SettingsViewProps): React.JSX.Element {
+  const electron = isElectron()
+
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-6 p-8">
-      <div>
-        <h2 className="text-xl font-semibold">Settings</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Data root and schema only for v1.</p>
-      </div>
-      <div className="space-y-2 rounded-md border border-border bg-card p-4">
-        <p className="text-xs uppercase tracking-wide text-muted-foreground">Data root</p>
-        <p className="break-all font-mono text-xs">{dataRoot}</p>
-        <p className="text-sm text-muted-foreground">
-          Schema version: {schemaVersion ?? '—'}
-        </p>
-        <div className="flex gap-2 pt-2">
-          <Button variant="outline" onClick={onChangeRoot}>
-            Change folder…
-          </Button>
-          <Button variant="secondary" onClick={() => void window.etudes.openDataRoot()}>
-            Open in Finder
-          </Button>
+    // Block layout (not nested flex row): avoids flex-shrink + break-* collapsing to ~1ch.
+    <div className="box-border w-full max-w-2xl px-8 py-8">
+      <div className="flex flex-col gap-6">
+        <div>
+          <h2 className="text-xl font-semibold">Settings</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Data root and schema only for v1.</p>
+        </div>
+        <div className="min-w-0 space-y-2 rounded-md border border-border bg-card p-4">
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Data root</p>
+          <p className="truncate font-mono text-xs" title={dataRoot}>
+            {dataRoot}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Schema version: {schemaVersion ?? '—'}
+          </p>
+          {!electron ? (
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Browser annotate shell — mock storage in localStorage, not real files.
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2 pt-2">
+            <Button variant="outline" onClick={onChangeRoot} disabled={!electron}>
+              Change folder…
+            </Button>
+            {electron ? (
+              <Button variant="secondary" onClick={() => void window.etudes.openDataRoot()}>
+                Open in Finder
+              </Button>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

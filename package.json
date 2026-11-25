@@ -8,8 +8,11 @@
   "homepage": "https://github.com/ethanwatsonj/Etudes",
   "scripts": {
     "dev": "electron-vite dev",
+    "dev:web": "vite --config vite.config.web.ts",
     "build": "electron-vite build",
+    "build:web": "vite build --config vite.config.web.ts",
     "preview": "electron-vite preview",
+    "preview:web": "vite preview --config vite.config.web.ts",
     "dist": "npm run build && electron-builder --mac",
     "dist:dir": "npm run build && electron-builder --mac --dir",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json"

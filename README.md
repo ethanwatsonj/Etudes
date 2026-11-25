@@ -6,7 +6,11 @@ Personal productivity desktop app for macOS (Electron). V1 modules: accomplishme
 
 Electron + Vite + React + TypeScript + Tailwind CSS v4 + thin shadcn-style primitives. Design tokens in `src/styles/tokens.css` are **placeholders Ethan owns** — replace them; do not invent brand personality in PRs.
 
+Shared UI lives under `src/`. A thin platform adapter (`src/lib/platform.ts` + `src/lib/platform/`) uses real preload IPC in Electron and an in-memory / localStorage mock in the browser so diary and shell screens stay usable for Cursor annotate.
+
 ## How to run (macOS)
+
+### Electron (real files)
 
 ```bash
 cd ~/Documents/GitHub/Etudes
@@ -14,16 +18,31 @@ npm install
 npm run dev
 ```
 
+Opens the Electron window and serves the renderer (typically **http://localhost:5173/**). Use this path for real data-root / Finder / filesystem work.
+
+### Browser annotate shell (no Electron)
+
+```bash
+cd ~/Documents/GitHub/Etudes
+npm install
+npm run dev:web
+```
+
+Then open **http://localhost:5173/** in a browser (or point Cursor annotate at that URL). Same React UI; storage is mocked in memory + `localStorage` (`browser://etudes-data`).
+
+**Port note:** `dev` and `dev:web` both default to **5173**. If Electron `npm run dev` is already running, stop it before `npm run dev:web` (or pass a free port, e.g. `npm run dev:web -- --port 5174`). Restart whichever process was holding 5173 so annotate hits the web shell.
+
 Other scripts:
 
 ```bash
 npm run typecheck
-npm run build
+npm run build          # Electron main + preload + renderer
+npm run build:web      # browser bundle → out/web
 ```
 
 ## Data root
 
-On first launch, pick a folder (suggested: `~/Library/Mobile Documents/com~apple~CloudDocs/Etudes/`). The chosen absolute path is stored only in Electron `userData/prefs.json`. Content lives on disk as:
+On first launch in Electron, pick a folder (suggested: `~/Library/Mobile Documents/com~apple~CloudDocs/Etudes/`). The chosen absolute path is stored only in Electron `userData/prefs.json`. Content lives on disk as:
 
 ```text
 {dataRoot}/
