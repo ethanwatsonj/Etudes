@@ -7,19 +7,58 @@ export type ConnectionProviderId = 'google'
 
 export const CONNECTION_PROVIDERS: readonly ConnectionProviderId[] = ['google'] as const
 
+export interface ConnectionScope {
+  /** OAuth scope string or logical id */
+  id: string
+  /** Human label for Settings cards */
+  label: string
+  /** Why Etudes asks for this */
+  purpose: string
+}
+
 export interface ConnectionProviderMeta {
   id: ConnectionProviderId
   /** Short Settings label */
   label: string
-  /** One-line hint for why this provider matters */
+  /** One-line product purpose */
   description: string
+  /** Where this shows up in the app */
+  uses: string[]
+  /** Declared scopes — shown before connect; never grant until OAuth is real */
+  scopes: ConnectionScope[]
+  /** Optional docs / console link */
+  docsHint?: string
 }
 
 export const CONNECTION_PROVIDER_META: readonly ConnectionProviderMeta[] = [
   {
     id: 'google',
     label: 'Google',
-    description: 'Sign in for Calendar and Drive later — familiar login for Etudes.'
+    description: 'Sign in once for calendar, drive, and shared identity across Etudes.',
+    uses: ['Calendar (later)', 'Drive / files (later)', 'Account identity'],
+    scopes: [
+      {
+        id: 'openid',
+        label: 'OpenID',
+        purpose: 'Know who signed in'
+      },
+      {
+        id: 'email',
+        label: 'Email',
+        purpose: 'Show account on this card'
+      },
+      {
+        id: 'https://www.googleapis.com/auth/calendar.readonly',
+        label: 'Calendar (read)',
+        purpose: 'Surface events when Calendar lands'
+      },
+      {
+        id: 'https://www.googleapis.com/auth/drive.file',
+        label: 'Drive (app files)',
+        purpose: 'Optional file sync — only files Etudes creates'
+      }
+    ],
+    docsHint: 'Set ETUDES_GOOGLE_CLIENT_ID (Electron) or VITE_ETUDES_GOOGLE_CLIENT_ID (web).'
   }
 ] as const
 

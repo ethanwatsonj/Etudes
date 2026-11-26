@@ -97,11 +97,11 @@ export function SettingsView({
               />
             ) : null}
             {section === 'connections' ? (
-              <div className="flex flex-col gap-5">
-                <header>
+              <div className="flex w-full min-w-0 flex-col gap-5">
+                <header className="min-w-0">
                   <h2 className="text-xl font-semibold tracking-tight">Connections</h2>
                   <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                    Sign-in for calendar, drive, and shared identity.
+                    Providers for Etudes agents — connect, see scopes, disconnect cleanly.
                   </p>
                 </header>
                 <ConnectionsSettings />
