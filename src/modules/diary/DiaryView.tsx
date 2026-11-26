@@ -6,7 +6,6 @@ import {
   ExternalLink,
   GripVertical,
   ListOrdered,
-  Plus,
   Timer,
   Trash2
 } from 'lucide-react'
@@ -494,34 +493,24 @@ export function DiaryView(): React.JSX.Element {
           </div>
 
           <div className="rounded-2xl bg-card px-3 py-2.5 ring-1 ring-border/50">
-            <div className="flex items-center gap-1.5">
-              <Input
-                id={plannedInputId}
-                value={plannedDraft}
-                onChange={(e) => setPlannedDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    addPlannedText()
-                  }
-                }}
-                placeholder="Something to do…"
-                aria-label="Add planned"
-                className="h-9 min-w-0 flex-1 border-0 bg-transparent px-0 text-[13.5px] shadow-none focus-visible:ring-0"
-                disabled={loading}
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-8 w-8 shrink-0 cursor-pointer rounded-full p-0"
-                onClick={addPlannedText}
-                disabled={loading || !plannedDraft.trim()}
-                aria-label="Add planned"
-              >
-                <Plus className="size-4" aria-hidden />
-              </Button>
-            </div>
+            <Input
+              id={plannedInputId}
+              value={plannedDraft}
+              onChange={(e) => setPlannedDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  addPlannedText()
+                }
+              }}
+              onBlur={() => {
+                if (plannedDraft.trim()) addPlannedText()
+              }}
+              placeholder="Something to do…"
+              aria-label="Add planned"
+              className="h-9 w-full border-0 bg-transparent px-0 text-[13.5px] shadow-none focus-visible:ring-0"
+              disabled={loading}
+            />
           </div>
 
           <AccomplishmentSection
