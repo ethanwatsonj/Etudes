@@ -106,13 +106,14 @@ export function TagalogView(): React.JSX.Element {
   ]
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 md:gap-6 md:p-8">
+    <div className="h-full min-h-0 min-w-0 w-full overflow-auto">
+      <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-5 p-4 md:gap-6 md:p-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-xl font-semibold tracking-tight">Tagalog</h2>
           <p className="mt-1 text-sm text-muted-foreground">Listen · say aloud · check</p>
         </div>
-        {status ? <span className="text-xs text-muted-foreground">{status}</span> : null}
+        {status ? <span className="shrink-0 text-xs text-muted-foreground">{status}</span> : null}
       </div>
 
       {!activeLesson ? (
@@ -304,6 +305,7 @@ export function TagalogView(): React.JSX.Element {
           </section>
         </div>
       ) : null}
+      </div>
     </div>
   )
 }

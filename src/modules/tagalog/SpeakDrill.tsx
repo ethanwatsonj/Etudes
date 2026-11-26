@@ -64,7 +64,7 @@ export function SpeakDrill({ lesson, onExit, onProgress }: SpeakDrillProps): Rea
 
   if (done) {
     return (
-      <div className="flex flex-col items-center gap-6 py-10 text-center">
+      <div className="flex w-full min-w-0 flex-col items-center gap-6 py-10 text-center">
         <p className="text-2xl font-semibold tracking-tight">Done</p>
         <p className="text-sm text-muted-foreground">
           {saidCount} of {total} said aloud
@@ -90,35 +90,35 @@ export function SpeakDrill({ lesson, onExit, onProgress }: SpeakDrillProps): Rea
   if (!item) return <p className="text-sm text-muted-foreground">Empty lesson.</p>
 
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col gap-6">
-      <div className="flex items-center justify-between gap-3">
+    <div className="mx-auto flex w-full min-w-0 max-w-lg flex-col gap-6">
+      <div className="flex min-w-0 items-center justify-between gap-3">
         <button
           type="button"
-          className="cursor-pointer text-[13px] text-muted-foreground hover:text-foreground"
+          className="min-w-0 cursor-pointer truncate text-left text-sm text-muted-foreground hover:text-foreground"
           onClick={onExit}
         >
           ← {lesson.title}
         </button>
-        <p className="font-mono text-[12px] tabular-nums text-muted-foreground">
+        <p className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
           {index + 1}/{total}
         </p>
       </div>
 
-      <div className="h-1 overflow-hidden rounded-full bg-muted">
+      <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
         <div
           className="h-full rounded-full bg-[#8ECCFA] transition-[width] duration-300"
           style={{ width: `${(index / total) * 100}%` }}
         />
       </div>
 
-      <p className="text-center text-[13px] text-muted-foreground">Listen, then say it</p>
+      <p className="text-center text-sm text-muted-foreground">Listen, then say it</p>
 
       <button
         type="button"
         aria-label={playing ? 'Playing' : 'Play phrase'}
         disabled={!speechOk || playing}
         className={cn(
-          'mx-auto flex size-24 cursor-pointer items-center justify-center rounded-full',
+          'mx-auto flex size-24 shrink-0 cursor-pointer items-center justify-center rounded-full',
           'bg-[#8ECCFA]/25 text-foreground ring-1 ring-[#8ECCFA]/40 transition-colors',
           'hover:bg-[#8ECCFA]/35 disabled:cursor-not-allowed disabled:opacity-60'
         )}
@@ -128,20 +128,20 @@ export function SpeakDrill({ lesson, onExit, onProgress }: SpeakDrillProps): Rea
       </button>
 
       {!speechOk ? (
-        <p className="text-center text-[12px] text-destructive">Speech not available on this device.</p>
+        <p className="text-center text-xs text-destructive">Speech not available on this device.</p>
       ) : null}
 
       {/* Phrase stays quiet until peek — audio is the primary channel. */}
-      <div className="min-h-[4.5rem] text-center">
+      <div className="min-h-[4.5rem] w-full min-w-0 text-center">
         {peek ? (
           <div className="space-y-1.5">
-            <p className="text-2xl font-medium tracking-tight">{item.tl}</p>
-            <p className="text-sm text-muted-foreground">{item.en}</p>
+            <p className="text-balance text-2xl font-medium tracking-tight">{item.tl}</p>
+            <p className="text-balance text-sm text-muted-foreground">{item.en}</p>
           </div>
         ) : (
           <button
             type="button"
-            className="inline-flex cursor-pointer items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"
+            className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
             onClick={() => setPeek(true)}
           >
             <Eye className="size-3.5" strokeWidth={1.75} aria-hidden />
@@ -150,21 +150,21 @@ export function SpeakDrill({ lesson, onExit, onProgress }: SpeakDrillProps): Rea
         )}
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row">
         <Button
-          className="h-12 flex-1 cursor-pointer gap-2 rounded-xl text-[15px]"
+          className="h-12 min-w-0 flex-1 cursor-pointer gap-2 whitespace-nowrap rounded-xl text-[15px]"
           onClick={markSaid}
         >
-          <Check className="size-4" strokeWidth={2} aria-hidden />
+          <Check className="size-4 shrink-0" strokeWidth={2} aria-hidden />
           I said it
         </Button>
         <Button
           variant="secondary"
-          className="h-12 flex-1 cursor-pointer gap-2 rounded-xl text-[15px]"
+          className="h-12 min-w-0 flex-1 cursor-pointer gap-2 whitespace-nowrap rounded-xl text-[15px]"
           onClick={markAgain}
           disabled={playing}
         >
-          <RotateCcw className="size-3.5" strokeWidth={2} aria-hidden />
+          <RotateCcw className="size-3.5 shrink-0" strokeWidth={2} aria-hidden />
           Again
         </Button>
       </div>

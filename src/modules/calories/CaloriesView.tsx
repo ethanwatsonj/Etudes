@@ -144,7 +144,7 @@ export function CaloriesView(): React.JSX.Element {
   }
 
   return (
-    <div className="relative mx-auto flex h-full w-full max-w-2xl flex-col">
+    <div className="relative mx-auto flex h-full min-h-0 min-w-0 w-full max-w-2xl flex-col">
       <div className="flex-1 overflow-y-auto px-4 pb-28 pt-4 md:px-8 md:pt-6">
         <div className="relative z-30 mb-4">
           <div className="flex h-10 items-center gap-1">
