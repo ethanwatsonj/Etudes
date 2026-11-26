@@ -76,8 +76,8 @@ app.whenReady().then(() => {
   registerMediaProtocolHandler()
   registerIpc()
 
-  // Dev Dock icon (packaged apps use the .icns in the app bundle).
-  // Menu bar may still say "Electron" in unpackaged dev — Dock tile uses this icon.
+  // Dev Dock: name comes from patched Electron.app Info.plist (scripts/fix-electron-devtools-name.mjs).
+  // Packaged builds use electron-builder productName + resources/icon.icns.
   if (process.platform === 'darwin') {
     app.setName('Etudes')
     const iconPath = resolveAppIconPath()

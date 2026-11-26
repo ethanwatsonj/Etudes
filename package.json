@@ -7,7 +7,9 @@
   "license": "UNLICENSED",
   "homepage": "https://github.com/ethanwatsonj/Etudes",
   "scripts": {
-    "dev": "electron-vite dev --watch",
+    "postinstall": "node scripts/fix-electron-devtools-name.mjs",
+    "fix:electron-name": "node scripts/fix-electron-devtools-name.mjs",
+    "dev": "node scripts/fix-electron-devtools-name.mjs && electron-vite dev --watch",
     "dev:web": "vite --config vite.config.web.ts",
     "build": "electron-vite build",
     "build:web": "vite build --config vite.config.web.ts",
