@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, Eye, RotateCcw, Volume2 } from 'lucide-react'
+import { Check, Eye, Headphones, Mic, RotateCcw, Volume2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { Lesson, LessonItem } from '@/modules/tagalog/lessons'
@@ -16,11 +16,13 @@ export function SpeakDrill({ lesson, onExit, onProgress }: SpeakDrillProps): Rea
   const [peek, setPeek] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [saidCount, setSaidCount] = useState(0)
+  const [againCount, setAgainCount] = useState(0)
   const speechOk = isSpeechAvailable()
 
   const item = lesson.items[index]
   const done = index >= lesson.items.length
   const total = lesson.items.length
+  const KindIcon = lesson.kind === 'listen' ? Headphones : Mic
 
   useEffect(() => {
     return () => stopSpeaking()
@@ -59,28 +61,55 @@ export function SpeakDrill({ lesson, onExit, onProgress }: SpeakDrillProps): Rea
   const markAgain = (): void => {
     if (!item) return
     onProgress(item, 'again')
+    setAgainCount((n) => n + 1)
     void replay()
   }
 
   if (done) {
+    const accuracy = total > 0 ? Math.round((saidCount / total) * 100) : 0
     return (
-      <div className="flex w-full min-w-0 flex-col items-center gap-6 py-10 text-center">
-        <p className="text-2xl font-semibold tracking-tight">Done</p>
-        <p className="text-sm text-muted-foreground">
-          {saidCount} of {total} said aloud
+      <div className="flex w-full min-w-0 flex-col items-center gap-6 py-8 text-center">
+        <p className="text-2xl font-semibold tracking-tight text-[#1a7a4c]">Lesson complete</p>
+        <p className="max-w-sm text-sm text-muted-foreground">
+          {lesson.title} · listen & speak — keep going on the path.
         </p>
-        <div className="flex flex-wrap justify-center gap-2">
+        <div className="grid w-full min-w-0 max-w-md grid-cols-3 gap-2">
+          <div className="rounded-xl border border-border px-2 py-3">
+            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              Said
+            </p>
+            <p className="mt-1 text-lg font-semibold tabular-nums">{saidCount}</p>
+          </div>
+          <div className="rounded-xl border border-border px-2 py-3">
+            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              Again
+            </p>
+            <p className="mt-1 text-lg font-semibold tabular-nums">{againCount}</p>
+          </div>
+          <div className="rounded-xl border border-border px-2 py-3">
+            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              Cover
+            </p>
+            <p className="mt-1 text-lg font-semibold tabular-nums">{accuracy}%</p>
+          </div>
+        </div>
+        <div className="flex w-full min-w-0 max-w-md flex-col gap-2 sm:flex-row">
           <Button
-            className="h-11 cursor-pointer rounded-lg px-5"
+            className="h-11 min-w-0 flex-1 cursor-pointer rounded-lg"
             onClick={() => {
               setIndex(0)
               setSaidCount(0)
+              setAgainCount(0)
             }}
           >
-            Replay lesson
+            Replay
           </Button>
-          <Button variant="outline" className="h-11 cursor-pointer rounded-lg px-5" onClick={onExit}>
-            Lessons
+          <Button
+            variant="outline"
+            className="h-11 min-w-0 flex-1 cursor-pointer rounded-lg"
+            onClick={onExit}
+          >
+            Back to path
           </Button>
         </div>
       </div>
@@ -89,8 +118,14 @@ export function SpeakDrill({ lesson, onExit, onProgress }: SpeakDrillProps): Rea
 
   if (!item) return <p className="text-sm text-muted-foreground">Empty lesson.</p>
 
+  const prompt =
+    item.wonder ||
+    (lesson.kind === 'listen'
+      ? 'Listen, then say it when you’re ready.'
+      : 'Speak this aloud — peek only if you need to.')
+
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-lg flex-col gap-6">
+    <div className="mx-auto flex w-full min-w-0 max-w-lg flex-col gap-5">
       <div className="flex min-w-0 items-center justify-between gap-3">
         <button
           type="button"
@@ -99,19 +134,23 @@ export function SpeakDrill({ lesson, onExit, onProgress }: SpeakDrillProps): Rea
         >
           ← {lesson.title}
         </button>
-        <p className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+        <p className="inline-flex shrink-0 items-center gap-1.5 font-mono text-xs tabular-nums text-muted-foreground">
+          <KindIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
           {index + 1}/{total}
         </p>
       </div>
 
-      <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
         <div
           className="h-full rounded-full bg-[#8ECCFA] transition-[width] duration-300"
-          style={{ width: `${(index / total) * 100}%` }}
+          style={{ width: `${(index / Math.max(total, 1)) * 100}%` }}
         />
       </div>
 
-      <p className="text-center text-sm text-muted-foreground">Listen, then say it</p>
+      {/* Wonder / conversational cue — Babbel-like soft prompt, not a quiz card */}
+      <div className="rounded-2xl border border-border/70 bg-muted/25 px-4 py-3 text-left">
+        <p className="text-[13px] leading-snug text-muted-foreground">{prompt}</p>
+      </div>
 
       <button
         type="button"
@@ -131,7 +170,6 @@ export function SpeakDrill({ lesson, onExit, onProgress }: SpeakDrillProps): Rea
         <p className="text-center text-xs text-destructive">Speech not available on this device.</p>
       ) : null}
 
-      {/* Phrase stays quiet until peek — audio is the primary channel. */}
       <div className="min-h-[4.5rem] w-full min-w-0 text-center">
         {peek ? (
           <div className="space-y-1.5">
@@ -168,6 +206,25 @@ export function SpeakDrill({ lesson, onExit, onProgress }: SpeakDrillProps): Rea
           Again
         </Button>
       </div>
+
+      {lesson.sources.length > 0 ? (
+        <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
+          Sources:{' '}
+          {lesson.sources.map((s, i) => (
+            <span key={s.url}>
+              {i > 0 ? ' · ' : ''}
+              <a
+                href={s.url}
+                target="_blank"
+                rel="noreferrer"
+                className="underline decoration-border underline-offset-2 hover:text-foreground"
+              >
+                {s.label}
+              </a>
+            </span>
+          ))}
+        </p>
+      ) : null}
     </div>
   )
 }

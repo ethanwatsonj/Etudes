@@ -1,10 +1,24 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Volume2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Flame, Headphones, Lock, Mic } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { TAGALOG_LESSONS, type Lesson } from '@/modules/tagalog/lessons'
+import {
+  TAGALOG_SECTIONS,
+  TAGALOG_UNITS,
+  getLesson,
+  getSection,
+  getUnit,
+  type Lesson
+} from '@/modules/tagalog/lessons'
+import {
+  currentLessonId,
+  isLessonComplete,
+  isLessonUnlocked,
+  lessonCompletionRatio,
+  voiceStreakDays
+} from '@/modules/tagalog/path'
 import { SpeakDrill } from '@/modules/tagalog/SpeakDrill'
 import { isSpeechAvailable } from '@/modules/tagalog/tts'
 import type {
@@ -13,10 +27,33 @@ import type {
   TagalogResource
 } from '@/types/tagalog'
 
-type TagalogPane = 'practice' | 'home' | 'resources'
+type TagalogPane = 'path' | 'today' | 'resources'
+
+const CURATED_LINKS: { title: string; url: string; note: string }[] = [
+  {
+    title: 'Wiktionary · Tagalog',
+    url: 'https://en.wiktionary.org/wiki/Category:Tagalog_lemmas',
+    note: 'CC BY-SA dictionary lemmas — free lookup.'
+  },
+  {
+    title: 'Tagalog.com',
+    url: 'https://www.tagalog.com/',
+    note: 'Free Tagalog reference / word notes.'
+  },
+  {
+    title: 'TagalogLang',
+    url: 'https://www.tagaloglang.com/',
+    note: 'Free grammar & phrase pages.'
+  },
+  {
+    title: 'Forvo · Tagalog',
+    url: 'https://forvo.com/languages/tl/',
+    note: 'Native pronunciation clips (optional; cite when you use).'
+  }
+]
 
 export function TagalogView(): React.JSX.Element {
-  const [pane, setPane] = useState<TagalogPane>('practice')
+  const [pane, setPane] = useState<TagalogPane>('path')
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(null)
   const [profile, setProfile] = useState<TagalogProfile | null>(null)
   const [resources, setResources] = useState<TagalogResource[]>([])
@@ -30,7 +67,11 @@ export function TagalogView(): React.JSX.Element {
   const [savingResource, setSavingResource] = useState(false)
 
   const speechOk = isSpeechAvailable()
-  const voiceEvents = progress.filter((e) => e.kind === 'voice')
+  const streak = useMemo(() => voiceStreakDays(progress), [progress])
+  const focusId = useMemo(() => currentLessonId(progress), [progress])
+  const focusLesson = getLesson(focusId)
+  const focusUnit = focusLesson ? getUnit(focusLesson.unitId) : undefined
+  const focusSection = focusUnit ? getSection(focusUnit.sectionId) : undefined
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -38,7 +79,7 @@ export function TagalogView(): React.JSX.Element {
       const [nextProfile, nextResources, nextProgress] = await Promise.all([
         window.etudes.tagalogGetProfile(),
         window.etudes.tagalogListResources(),
-        window.etudes.tagalogListProgress(40)
+        window.etudes.tagalogListProgress(200)
       ])
       setProfile(nextProfile)
       setResources(nextResources)
@@ -87,225 +128,355 @@ export function TagalogView(): React.JSX.Element {
     await refresh()
   }
 
-  async function toggleVoicePref(): Promise<void> {
-    if (!profile) return
-    const next = await window.etudes.tagalogSaveProfile({
-      prefs: {
-        ...profile.prefs,
-        voiceWhenAvailable: !profile.prefs.voiceWhenAvailable
-      }
-    })
-    setProfile(next)
-    setStatus('Preference saved')
-  }
-
   const panes: { id: TagalogPane; label: string }[] = [
-    { id: 'practice', label: 'Practice' },
-    { id: 'home', label: 'Progress' },
-    { id: 'resources', label: 'Resources' }
+    { id: 'path', label: 'Path' },
+    { id: 'today', label: 'Today' },
+    { id: 'resources', label: 'Sources' }
   ]
 
   return (
-    <div className="h-full min-h-0 min-w-0 w-full overflow-auto">
-      <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-5 p-4 md:gap-6 md:p-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-xl font-semibold tracking-tight">Tagalog</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Listen · say aloud · check</p>
-        </div>
-        {status ? <span className="shrink-0 text-xs text-muted-foreground">{status}</span> : null}
-      </div>
-
-      {!activeLesson ? (
-        <div className="flex flex-wrap gap-1 border-b border-border pb-2">
-          {panes.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={cn(
-                'min-h-10 cursor-pointer rounded-md px-3 py-2 text-sm transition-colors md:min-h-0 md:py-1.5',
-                pane === item.id
-                  ? 'bg-card text-foreground'
-                  : 'text-muted-foreground hover:bg-card/70 hover:text-foreground'
-              )}
-              onClick={() => setPane(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-
-      {loading && !profile ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
-
-      {pane === 'practice' ? (
-        activeLesson ? (
-          <SpeakDrill
-            lesson={activeLesson}
-            onExit={() => setActiveLesson(null)}
-            onProgress={(item, result) => {
-              void logVoice(`${activeLesson.id}/${item.id}`, result)
-            }}
-          />
-        ) : (
-          <div className="flex flex-col gap-4">
-            {!speechOk ? (
-              <p className="rounded-lg bg-muted/40 px-3 py-2 text-[13px] text-muted-foreground">
-                System speech isn’t available — you can still self-check after peeking.
-              </p>
-            ) : null}
-
-            <ul className="space-y-2">
-              {TAGALOG_LESSONS.map((lesson) => (
-                <li key={lesson.id}>
-                  <button
-                    type="button"
-                    className={cn(
-                      'flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border',
-                      'bg-card px-4 py-3.5 text-left transition-colors hover:bg-muted/40'
-                    )}
-                    onClick={() => {
-                      setStatus(null)
-                      setActiveLesson(lesson)
-                    }}
-                  >
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#8ECCFA]/22">
-                      <Volume2 className="size-5 text-foreground" strokeWidth={1.75} aria-hidden />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] font-medium">{lesson.title}</span>
-                      <span className="mt-0.5 block text-[13px] text-muted-foreground">
-                        {lesson.blurb}
-                      </span>
-                    </span>
-                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
-                      {lesson.items.length}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )
-      ) : null}
-
-      {pane === 'home' && profile && !activeLesson ? (
-        <div className="flex flex-col gap-5">
-          <section className="space-y-2">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Focus</p>
-            <p className="text-sm text-muted-foreground">
-              {profile.focus.join(' · ') || 'Listening & speaking'} · {profile.prefs.dailyMinutesTarget}{' '}
-              min/day
+    <div className="h-full min-h-0 w-full min-w-0 overflow-auto">
+      <div className="mx-auto flex w-full min-w-0 max-w-2xl flex-col gap-5 p-4 md:gap-6 md:p-8">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="m-0 text-xl font-semibold tracking-tight">Tagalog</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Ethan’s path · listen · speak · free sources cited
             </p>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <Button size="sm" className="cursor-pointer" onClick={() => setPane('practice')}>
-                Practice
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="cursor-pointer"
-                onClick={() => void toggleVoicePref()}
+          </div>
+          <div className="flex shrink-0 items-center gap-3">
+            {streak > 0 ? (
+              <span
+                className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+                title="Days in a row with something said aloud"
               >
-                Prefer voice: {profile.prefs.voiceWhenAvailable ? 'on' : 'off'}
-              </Button>
-            </div>
-          </section>
+                <Flame className="size-3.5 text-orange-500/90" strokeWidth={1.75} aria-hidden />
+                {streak}
+              </span>
+            ) : null}
+            {status ? <span className="text-xs text-muted-foreground">{status}</span> : null}
+          </div>
+        </div>
 
-          <section className="space-y-2">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Said aloud</p>
-            {voiceEvents.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No listen/speak reps yet.</p>
-            ) : (
-              <ul className="space-y-1 text-sm">
-                {voiceEvents.slice(0, 8).map((event, index) => (
+        {!activeLesson ? (
+          <div className="flex flex-wrap gap-1 border-b border-border pb-2">
+            {panes.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={cn(
+                  'min-h-10 cursor-pointer rounded-md px-3 py-2 text-sm transition-colors md:min-h-0 md:py-1.5',
+                  pane === item.id
+                    ? 'bg-card text-foreground'
+                    : 'text-muted-foreground hover:bg-card/70 hover:text-foreground'
+                )}
+                onClick={() => setPane(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {loading && !profile ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+
+        {pane === 'path' ? (
+          activeLesson ? (
+            <SpeakDrill
+              lesson={activeLesson}
+              onExit={() => setActiveLesson(null)}
+              onProgress={(item, result) => {
+                void logVoice(`${activeLesson.id}/${item.id}`, result)
+              }}
+            />
+          ) : (
+            <PathPane
+              progress={progress}
+              focusId={focusId}
+              speechOk={speechOk}
+              onOpenLesson={(lesson) => {
+                setStatus(null)
+                setActiveLesson(lesson)
+              }}
+            />
+          )
+        ) : null}
+
+        {pane === 'today' && !activeLesson ? (
+          <div className="flex w-full min-w-0 flex-col gap-5">
+            <section className="w-full min-w-0 space-y-3 rounded-2xl border border-border bg-card/60 px-4 py-4">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Today
+              </p>
+              <p className="text-balance text-[15px] leading-snug">
+                {focusUnit && focusSection
+                  ? `Wondering how far you’d get if you finished “${focusLesson?.title}” in ${focusSection.title} → ${focusUnit.title}?`
+                  : 'Wondering where to start? Open the first listen node on the path.'}
+              </p>
+              {focusLesson ? (
+                <Button
+                  className="h-10 cursor-pointer rounded-lg"
+                  onClick={() => {
+                    setPane('path')
+                    setActiveLesson(focusLesson)
+                  }}
+                >
+                  Continue · {focusLesson.title}
+                </Button>
+              ) : null}
+            </section>
+
+            <section className="space-y-2">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Focus</p>
+              <p className="text-sm text-muted-foreground">
+                {(profile?.focus ?? ['listening', 'speaking']).join(' · ')} ·{' '}
+                {profile?.prefs.dailyMinutesTarget ?? 10} min/day
+              </p>
+            </section>
+          </div>
+        ) : null}
+
+        {pane === 'resources' && !activeLesson ? (
+          <div className="flex w-full min-w-0 flex-col gap-6">
+            <section className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Free references used for Ethan’s path (original lesson copy; cite, don’t scrape
+                paywalled).
+              </p>
+              <ul className="space-y-2">
+                {CURATED_LINKS.map((item) => (
                   <li
-                    key={`${event.at}-${index}`}
-                    className="font-mono text-xs text-muted-foreground"
+                    key={item.url}
+                    className="w-full min-w-0 rounded-xl border border-border bg-card px-3 py-3"
                   >
-                    {event.at.slice(0, 19)} · {event.result ?? '—'}
-                    {event.ref ? ` · ${event.ref}` : ''}
+                    <p className="text-sm font-medium">{item.title}</p>
+                    <p className="mt-0.5 text-[12px] text-muted-foreground">{item.note}</p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="mt-2 cursor-pointer"
+                      onClick={() => window.open(item.url, '_blank', 'noopener')}
+                    >
+                      Open
+                    </Button>
                   </li>
                 ))}
-              </ul>
-            )}
-          </section>
-        </div>
-      ) : null}
-
-      {pane === 'resources' && !activeLesson ? (
-        <div className="flex flex-col gap-6">
-          <section className="space-y-3">
-            <p className="text-sm text-muted-foreground">Optional links — practice doesn’t need them.</p>
-            {resources.length === 0 ? (
-              <p className="text-sm text-muted-foreground">None yet.</p>
-            ) : (
-              <ul className="space-y-2">
                 {resources.map((item) => (
                   <li
                     key={item.frontmatter.id}
-                    className="rounded-md border border-border bg-card px-3 py-3"
+                    className="w-full min-w-0 rounded-xl border border-border bg-card px-3 py-3"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium">{item.frontmatter.title}</p>
-                        <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
-                          {item.frontmatter.url || '—'}
-                        </p>
-                      </div>
-                    </div>
+                    <p className="text-sm font-medium">{item.frontmatter.title}</p>
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
+                      {item.frontmatter.url || '—'}
+                    </p>
                     {item.frontmatter.url ? (
-                      <div className="mt-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="cursor-pointer"
-                          onClick={() => window.open(item.frontmatter.url, '_blank', 'noopener')}
-                        >
-                          Open URL
-                        </Button>
-                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="mt-2 cursor-pointer"
+                        onClick={() => window.open(item.frontmatter.url, '_blank', 'noopener')}
+                      >
+                        Open URL
+                      </Button>
                     ) : null}
                   </li>
                 ))}
               </ul>
-            )}
-          </section>
+            </section>
 
-          <section className="space-y-3">
-            <h3 className="text-sm font-medium">Add resource</h3>
-            <div className="grid gap-2">
-              <Input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Title"
-              />
-              <Input
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://…"
-              />
-              <Textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Why it’s useful…"
-                className="min-h-[88px]"
-              />
-              <div>
-                <Button
-                  size="sm"
-                  className="cursor-pointer"
-                  disabled={savingResource || !title.trim() || !url.trim()}
-                  onClick={() => void addResource()}
-                >
-                  {savingResource ? 'Saving…' : 'Add resource'}
-                </Button>
+            <section className="space-y-3">
+              <h3 className="text-sm font-medium">Add your own source</h3>
+              <div className="grid gap-2">
+                <Input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Title"
+                  className="w-full min-w-0"
+                />
+                <Input
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="https://…"
+                  className="w-full min-w-0"
+                />
+                <Textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Why it’s useful…"
+                  className="min-h-[88px] w-full min-w-0"
+                />
+                <div>
+                  <Button
+                    size="sm"
+                    className="cursor-pointer"
+                    disabled={savingResource || !title.trim() || !url.trim()}
+                    onClick={() => void addResource()}
+                  >
+                    {savingResource ? 'Saving…' : 'Add resource'}
+                  </Button>
+                </div>
               </div>
-            </div>
-          </section>
-        </div>
-      ) : null}
+            </section>
+          </div>
+        ) : null}
       </div>
+    </div>
+  )
+}
+
+function PathPane({
+  progress,
+  focusId,
+  speechOk,
+  onOpenLesson
+}: {
+  progress: TagalogProgressEvent[]
+  focusId: string
+  speechOk: boolean
+  onOpenLesson: (lesson: Lesson) => void
+}): React.JSX.Element {
+  const units = [...TAGALOG_UNITS].sort((a, b) => a.order - b.order)
+
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-8">
+      {!speechOk ? (
+        <p className="rounded-lg bg-muted/40 px-3 py-2 text-[13px] text-muted-foreground">
+          System speech isn’t available — you can still peek and self-check.
+        </p>
+      ) : null}
+
+      {TAGALOG_SECTIONS.map((section) => {
+        const sectionUnits = units.filter((u) => u.sectionId === section.id)
+        return (
+          <section key={section.id} className="w-full min-w-0 space-y-5">
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                Section {section.order}
+              </p>
+              <h3 className="mt-0.5 text-lg font-semibold tracking-tight">{section.title}</h3>
+              <p className="mt-1 text-sm text-muted-foreground">{section.blurb}</p>
+            </div>
+
+            {sectionUnits.map((unit) => {
+              const lessons = unit.lessonIds
+                .map((id) => getLesson(id))
+                .filter((l): l is Lesson => Boolean(l))
+              const doneCount = lessons.filter((l) => isLessonComplete(l, progress)).length
+              const isFocusUnit = lessons.some((l) => l.id === focusId)
+
+              return (
+                <div key={unit.id} className="w-full min-w-0 space-y-4">
+                  <div
+                    className={cn(
+                      'flex w-full min-w-0 items-start justify-between gap-3 rounded-2xl px-4 py-3.5',
+                      isFocusUnit
+                        ? 'bg-[#1a7a4c] text-white'
+                        : 'border border-border bg-muted/30 text-foreground'
+                    )}
+                  >
+                    <div className="min-w-0">
+                      <p
+                        className={cn(
+                          'text-[10px] font-medium uppercase tracking-wide',
+                          isFocusUnit ? 'text-white/75' : 'text-muted-foreground'
+                        )}
+                      >
+                        Unit {unit.order}
+                      </p>
+                      <p className="mt-0.5 text-[15px] font-semibold leading-snug">{unit.title}</p>
+                      <p
+                        className={cn(
+                          'mt-1 text-[13px] leading-snug',
+                          isFocusUnit ? 'text-white/85' : 'text-muted-foreground'
+                        )}
+                      >
+                        {unit.goal}
+                      </p>
+                    </div>
+                    <p
+                      className={cn(
+                        'shrink-0 font-mono text-[11px] tabular-nums',
+                        isFocusUnit ? 'text-white/80' : 'text-muted-foreground'
+                      )}
+                    >
+                      {doneCount}/{lessons.length}
+                    </p>
+                  </div>
+
+                  {/* Vertical path nodes — Duolingo IA, Etudes chrome */}
+                  <ol className="relative mx-auto flex w-full min-w-0 max-w-sm flex-col items-center gap-5 py-1">
+                    {lessons.map((lesson, index) => {
+                      const unlocked = isLessonUnlocked(lesson.id, progress)
+                      const complete = isLessonComplete(lesson, progress)
+                      const current = lesson.id === focusId
+                      const ratio = lessonCompletionRatio(lesson, progress)
+                      const KindIcon = lesson.kind === 'listen' ? Headphones : Mic
+                      const offset =
+                        index % 3 === 0 ? 'self-center' : index % 3 === 1 ? 'self-start ml-6' : 'self-end mr-6'
+
+                      return (
+                        <li key={lesson.id} className={cn('relative w-auto', offset)}>
+                          <button
+                            type="button"
+                            disabled={!unlocked}
+                            aria-current={current ? 'step' : undefined}
+                            aria-label={`${lesson.title}${complete ? ', complete' : unlocked ? '' : ', locked'}`}
+                            className={cn(
+                              'group flex flex-col items-center gap-2',
+                              unlocked ? 'cursor-pointer' : 'cursor-not-allowed'
+                            )}
+                            onClick={() => {
+                              if (unlocked) onOpenLesson(lesson)
+                            }}
+                          >
+                            {current ? (
+                              <span className="rounded-full bg-[#8ECCFA]/25 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-foreground">
+                                Start
+                              </span>
+                            ) : (
+                              <span className="h-4" aria-hidden />
+                            )}
+                            <span
+                              className={cn(
+                                'flex size-16 items-center justify-center rounded-full transition-colors',
+                                'ring-4 ring-transparent',
+                                complete && 'bg-[#1a7a4c] text-white shadow-sm',
+                                current && !complete && 'bg-[#8ECCFA] text-foreground ring-[#8ECCFA]/35',
+                                unlocked && !complete && !current && 'bg-muted text-foreground',
+                                !unlocked && 'bg-muted/50 text-muted-foreground'
+                              )}
+                            >
+                              {!unlocked ? (
+                                <Lock className="size-5" strokeWidth={1.75} aria-hidden />
+                              ) : (
+                                <KindIcon className="size-6" strokeWidth={1.75} aria-hidden />
+                              )}
+                            </span>
+                            <span className="max-w-[9.5rem] text-center">
+                              <span className="block truncate text-[13px] font-medium leading-snug">
+                                {lesson.title}
+                              </span>
+                              <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                                {lesson.kind === 'listen' ? 'Listen' : 'Speak'}
+                                {unlocked && ratio > 0 && ratio < 1
+                                  ? ` · ${Math.round(ratio * 100)}%`
+                                  : complete
+                                    ? ' · done'
+                                    : ''}
+                              </span>
+                            </span>
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ol>
+                </div>
+              )
+            })}
+          </section>
+        )
+      })}
     </div>
   )
 }
