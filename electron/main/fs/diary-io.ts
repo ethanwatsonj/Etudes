@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'path'
 import matter from 'gray-matter'
 import type {
+  AccomplishmentWhen,
   DiaryAccomplishment,
   DiaryEntry,
   DiaryFrontmatter,
@@ -9,6 +10,11 @@ import type {
   DiaryUpsertInput
 } from '../../../src/types/diary'
 import { isAccomplishmentDone } from '../../../src/types/diary'
+
+function normalizeWhen(raw: unknown): AccomplishmentWhen | undefined {
+  if (raw === 'today' || raw === 'week' || raw === 'eventually') return raw
+  return undefined
+}
 import { diaryRelativePath } from '../../../src/lib/paths'
 import { requireDataRoot } from './data-root'
 
@@ -53,6 +59,13 @@ function normalizeAccomplishments(raw: unknown): DiaryAccomplishment[] {
       }
       if (typeof record.completedAt === 'string' && record.completedAt.trim()) {
         accomplishment.completedAt = record.completedAt.trim()
+      }
+      const when = normalizeWhen(record.when)
+      if (when) {
+        accomplishment.when = when
+      } else if (accomplishment.done === false) {
+        // Open items without a bucket land in Today.
+        accomplishment.when = 'today'
       }
       out.push(accomplishment)
     }

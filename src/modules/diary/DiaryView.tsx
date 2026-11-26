@@ -12,7 +12,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn, todayISODate } from '@/lib/utils'
 import {
+  accomplishmentWhen,
   isAccomplishmentDone,
+  type AccomplishmentWhen,
   type DiaryAccomplishment,
   type DiaryEntry
 } from '@/types/diary'
@@ -90,15 +92,20 @@ function safeUrlHost(url: unknown): string {
   }
 }
 
-/** Reorder within planned or done by dragging onto another item. */
-function reorderWithinDoneState(
+const OPEN_BUCKETS: { when: AccomplishmentWhen; title: string; emptyHint: string }[] = [
+  { when: 'today', title: 'Today', emptyHint: 'Nothing for today' },
+  { when: 'week', title: 'This week', emptyHint: 'Nothing this week' },
+  { when: 'eventually', title: 'Eventually', emptyHint: 'Nothing eventual' }
+]
+
+/** Reorder within Done by dragging onto another done item. */
+function reorderDoneItems(
   items: DiaryAccomplishment[],
   fromId: string,
-  toId: string,
-  wantDone: boolean
+  toId: string
 ): DiaryAccomplishment[] {
   if (fromId === toId) return items
-  const matches = (item: DiaryAccomplishment): boolean => isAccomplishmentDone(item) === wantDone
+  const matches = (item: DiaryAccomplishment): boolean => isAccomplishmentDone(item)
   const subset = items.filter(matches)
   const fromIndex = subset.findIndex((item) => item.id === fromId)
   const toIndex = subset.findIndex((item) => item.id === toId)
@@ -111,6 +118,76 @@ function reorderWithinDoneState(
 
   let i = 0
   return items.map((item) => (matches(item) ? reordered[i++]! : item))
+}
+
+/**
+ * Move an open item into a when-bucket (same or other) and place it
+ * before `toId`, or at the end when `toId` is null.
+ */
+function reorderOpenToBucket(
+  items: DiaryAccomplishment[],
+  fromId: string,
+  toId: string | null,
+  targetWhen: AccomplishmentWhen
+): DiaryAccomplishment[] {
+  const from = items.find((item) => item.id === fromId)
+  if (!from || isAccomplishmentDone(from)) return items
+  if (toId === fromId) return items
+
+  const without = items.filter((item) => item.id !== fromId)
+  const moved: DiaryAccomplishment = { ...from, when: targetWhen, done: false }
+
+  const insertAt = (list: DiaryAccomplishment[]): DiaryAccomplishment[] => {
+    if (!toId) return [...list, moved]
+    const idx = list.findIndex((item) => item.id === toId)
+    if (idx < 0) return [...list, moved]
+    const next = [...list]
+    next.splice(idx, 0, moved)
+    return next
+  }
+
+  // Rebuild: keep relative order of non-target open + done; rebuild target bucket.
+  const targetOpen: DiaryAccomplishment[] = []
+  const others: DiaryAccomplishment[] = []
+  for (const item of without) {
+    if (!isAccomplishmentDone(item) && accomplishmentWhen(item) === targetWhen) {
+      targetOpen.push(item)
+    } else {
+      others.push(item)
+    }
+  }
+  const newTarget = insertAt(targetOpen)
+
+  // Splice target bucket back where the first target open item was (or after last open of earlier buckets).
+  const result: DiaryAccomplishment[] = []
+  let targetInserted = false
+  const flushTarget = (): void => {
+    if (targetInserted) return
+    result.push(...newTarget)
+    targetInserted = true
+  }
+
+  for (const item of others) {
+    if (
+      !targetInserted &&
+      !isAccomplishmentDone(item) &&
+      bucketOrder(accomplishmentWhen(item)) > bucketOrder(targetWhen)
+    ) {
+      flushTarget()
+    }
+    if (!targetInserted && isAccomplishmentDone(item)) {
+      flushTarget()
+    }
+    result.push(item)
+  }
+  flushTarget()
+  return result
+}
+
+function bucketOrder(when: AccomplishmentWhen): number {
+  if (when === 'today') return 0
+  if (when === 'week') return 1
+  return 2
 }
 
 function newAccomplishmentId(): string {
@@ -219,7 +296,11 @@ export function DiaryView(): React.JSX.Element {
 
     const draft = latestDraft.current
     const cleaned = draft.accomplishments
-      .map((item) => ({ ...item, text: item.text.trim() }))
+      .map((item) => {
+        const text = item.text.trim()
+        if (isAccomplishmentDone(item)) return { ...item, text }
+        return { ...item, text, when: accomplishmentWhen(item) }
+      })
       .filter((item) => item.text.length > 0)
     const empty = cleaned.length === 0 && !draft.title.trim() && !draft.body.trim()
 
@@ -326,12 +407,41 @@ export function DiaryView(): React.JSX.Element {
   function addPlannedText(): void {
     const text = plannedDraft.trim()
     if (!text) return
+    // New items default to Today (most actionable bucket).
     const next: DiaryAccomplishment = {
       id: newAccomplishmentId(),
       text,
-      done: false
+      done: false,
+      when: 'today'
     }
-    setAccomplishments((prev) => [...prev, next])
+    setAccomplishments((prev) => {
+      // Insert at end of Today open items (before week/eventually/done).
+      const todayOpen: DiaryAccomplishment[] = []
+      const rest: DiaryAccomplishment[] = []
+      for (const item of prev) {
+        if (!isAccomplishmentDone(item) && accomplishmentWhen(item) === 'today') {
+          todayOpen.push(item)
+        } else {
+          rest.push(item)
+        }
+      }
+      todayOpen.push(next)
+      const result: DiaryAccomplishment[] = []
+      let inserted = false
+      for (const item of rest) {
+        if (
+          !inserted &&
+          (isAccomplishmentDone(item) ||
+            bucketOrder(accomplishmentWhen(item)) > bucketOrder('today'))
+        ) {
+          result.push(...todayOpen)
+          inserted = true
+        }
+        result.push(item)
+      }
+      if (!inserted) result.push(...todayOpen)
+      return result
+    })
     setPlannedDraft('')
     setSelectedId(next.id)
     markDirty()
@@ -380,8 +490,13 @@ export function DiaryView(): React.JSX.Element {
     markDirty()
   }
 
-  function reorderAccomplishment(fromId: string, toId: string, wantDone: boolean): void {
-    setAccomplishments((prev) => reorderWithinDoneState(prev, fromId, toId, wantDone))
+  function reorderOpen(fromId: string, toId: string | null, when: AccomplishmentWhen): void {
+    setAccomplishments((prev) => reorderOpenToBucket(prev, fromId, toId, when))
+    markDirty()
+  }
+
+  function reorderDone(fromId: string, toId: string): void {
+    setAccomplishments((prev) => reorderDoneItems(prev, fromId, toId))
     markDirty()
   }
 
@@ -476,7 +591,10 @@ export function DiaryView(): React.JSX.Element {
     setFulfillingId(null)
   }, [selectedId, panelTimer, fulfillingId])
 
-  const planned = accomplishments.filter((item) => !isAccomplishmentDone(item))
+  const openByWhen = (when: AccomplishmentWhen): DiaryAccomplishment[] =>
+    accomplishments.filter(
+      (item) => !isAccomplishmentDone(item) && accomplishmentWhen(item) === when
+    )
   const done = accomplishments.filter((item) => isAccomplishmentDone(item))
   const saveHint = saving ? 'Saving…' : status
 
@@ -526,18 +644,21 @@ export function DiaryView(): React.JSX.Element {
             />
           </div>
 
-          <AccomplishmentSection
-            title="Planned"
-            emptyHint="Nothing planned"
-            items={planned}
-            sessions={sessions}
-            loading={loading}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            onToggle={toggleAccomplishment}
-            onReorder={(fromId, toId) => reorderAccomplishment(fromId, toId, false)}
-            onRemove={removeAccomplishment}
-          />
+          {OPEN_BUCKETS.map((bucket) => (
+            <AccomplishmentSection
+              key={bucket.when}
+              title={bucket.title}
+              emptyHint={bucket.emptyHint}
+              items={openByWhen(bucket.when)}
+              sessions={sessions}
+              loading={loading}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              onToggle={toggleAccomplishment}
+              onReorder={(fromId, toId) => reorderOpen(fromId, toId, bucket.when)}
+              onRemove={removeAccomplishment}
+            />
+          ))}
 
           <AccomplishmentSection
             title="Done"
@@ -550,7 +671,9 @@ export function DiaryView(): React.JSX.Element {
             selectedId={selectedId}
             onSelect={setSelectedId}
             onToggle={toggleAccomplishment}
-            onReorder={(fromId, toId) => reorderAccomplishment(fromId, toId, true)}
+            onReorder={(fromId, toId) => {
+              if (toId) reorderDone(fromId, toId)
+            }}
             onRemove={removeAccomplishment}
           />
         </div>
@@ -766,7 +889,8 @@ interface AccomplishmentSectionProps {
   selectedId: string | null
   onSelect: (id: string) => void
   onToggle: (id: string) => void
-  onReorder: (fromId: string, toId: string) => void
+  /** `toId` null = append to end of this section (empty-zone / cross-bucket drop). */
+  onReorder: (fromId: string, toId: string | null) => void
   onRemove: (id: string) => void
 }
 
@@ -786,9 +910,35 @@ function AccomplishmentSection({
 }: AccomplishmentSectionProps): React.JSX.Element {
   const dragIdRef = useRef<string | null>(null)
   const [expanded, setExpanded] = useState(!collapsible)
+  const [dragOver, setDragOver] = useState(false)
+
+  function acceptDrop(e: React.DragEvent): string | null {
+    e.preventDefault()
+    e.stopPropagation()
+    setDragOver(false)
+    const fromId = dragIdRef.current || e.dataTransfer.getData('text/plain')
+    dragIdRef.current = null
+    return fromId || null
+  }
 
   return (
-    <section className="w-full min-w-0 space-y-1">
+    <section
+      className="w-full min-w-0 space-y-1"
+      onDragOver={(e) => {
+        if (doneList || loading) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+        setDragOver(true)
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        if (doneList || loading) return
+        const fromId = acceptDrop(e)
+        if (!fromId) return
+        // Drop on section chrome / empty → append to this bucket.
+        onReorder(fromId, null)
+      }}
+    >
       <div className="flex items-baseline justify-between gap-3 px-0.5">
         {collapsible ? (
           <button
@@ -808,15 +958,21 @@ function AccomplishmentSection({
       </div>
 
       {!expanded ? null : items.length === 0 ? (
-        doneList ? (
-          <div className="flex min-h-[3.5rem] items-center px-0.5 py-3">
-            <p className="text-sm text-muted-foreground">{emptyHint}</p>
-          </div>
-        ) : (
-          <p className="px-0.5 py-2 text-sm text-muted-foreground">{emptyHint}</p>
-        )
+        <div
+          className={cn(
+            'flex min-h-[2.75rem] items-center rounded-md px-0.5 py-2',
+            !doneList && dragOver && 'bg-[#8ECCFA]/12'
+          )}
+        >
+          <p className="text-sm text-muted-foreground">{emptyHint}</p>
+        </div>
       ) : (
-        <ul className="w-full min-w-0">
+        <ul
+          className={cn(
+            'w-full min-w-0 rounded-md',
+            !doneList && dragOver && 'bg-[#8ECCFA]/08'
+          )}
+        >
           {items.map((item) => {
             const active = selectedId === item.id
             const meta = typeMetaForItem(item, sessions)
@@ -831,17 +987,17 @@ function AccomplishmentSection({
                 }}
                 onDragOver={(e) => {
                   e.preventDefault()
+                  e.stopPropagation()
                   e.dataTransfer.dropEffect = 'move'
                 }}
                 onDrop={(e) => {
-                  e.preventDefault()
-                  const fromId = dragIdRef.current || e.dataTransfer.getData('text/plain')
-                  dragIdRef.current = null
+                  const fromId = acceptDrop(e)
                   if (!fromId || fromId === item.id) return
                   onReorder(fromId, item.id)
                 }}
                 onDragEnd={() => {
                   dragIdRef.current = null
+                  setDragOver(false)
                 }}
                 className={cn(
                   'group flex w-full min-w-0 items-start gap-2.5 border-b border-border/40 px-1 py-2 last:border-b-0',
