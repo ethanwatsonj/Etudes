@@ -4,7 +4,6 @@ import type { LucideIcon } from 'lucide-react'
 import {
   Check,
   ExternalLink,
-  GripVertical,
   ListOrdered,
   Timer,
   Trash2
@@ -779,12 +778,6 @@ function AccomplishmentSection({
                   !loading && 'cursor-grab active:cursor-grabbing'
                 )}
               >
-                <span
-                  className="flex size-5 shrink-0 items-center justify-center text-muted-foreground/50"
-                  aria-hidden
-                >
-                  <GripVertical className="size-3.5" strokeWidth={1.75} />
-                </span>
                 <button
                   type="button"
                   className={cn(
