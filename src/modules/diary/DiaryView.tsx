@@ -623,10 +623,10 @@ function CompletionCircle({
     <button
       type="button"
       className={cn(
-        'flex size-3.5 shrink-0 cursor-pointer items-center justify-center rounded-full',
+        'box-border flex size-3.5 shrink-0 cursor-pointer items-center justify-center rounded-full',
         done
-          ? 'bg-[#8ECCFA]/45 text-foreground'
-          : 'ring-1 ring-muted-foreground/35 hover:ring-foreground/50'
+          ? 'border border-transparent bg-[#8ECCFA]/45 text-foreground'
+          : 'border border-muted-foreground/40 hover:border-foreground/55'
       )}
       onClick={(e) => {
         e.stopPropagation()
@@ -844,14 +844,15 @@ function AccomplishmentSection({
                   dragIdRef.current = null
                 }}
                 className={cn(
-                  'group flex w-full min-w-0 items-start gap-3 border-b border-border/40 px-1 py-2.5 last:border-b-0',
+                  'group flex w-full min-w-0 items-start gap-2.5 border-b border-border/40 px-1 py-2 last:border-b-0',
                   'transition-colors',
                   active && 'rounded-lg border-b-transparent bg-[#8ECCFA]/12',
                   doneList && !active && 'opacity-70',
                   !loading && 'cursor-grab active:cursor-grabbing'
                 )}
               >
-                <div className="pt-0.5">
+                {/* Shared first-line box (h-5 = text-sm leading-5) so circle centers on title */}
+                <div className="flex h-5 w-3.5 shrink-0 items-center justify-center">
                   <CompletionCircle
                     done={doneList}
                     disabled={loading}
@@ -861,37 +862,41 @@ function AccomplishmentSection({
                 </div>
                 <button
                   type="button"
-                  className="min-w-0 flex-1 cursor-pointer text-left"
+                  className="min-w-0 flex-1 cursor-pointer py-0 text-left leading-none"
                   onClick={() => onSelect(item.id)}
                   disabled={loading}
                 >
                   <span
                     className={cn(
-                      'block truncate text-sm leading-snug',
+                      'block truncate text-sm leading-5',
                       doneList && 'text-muted-foreground line-through decoration-muted-foreground/40'
                     )}
                   >
                     {item.text || 'Untitled'}
                   </span>
                   {meta ? (
-                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">{meta}</span>
+                    <span className="mt-0.5 block truncate text-xs leading-4 text-muted-foreground">
+                      {meta}
+                    </span>
                   ) : null}
                 </button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className={cn(
-                    'size-7 shrink-0 cursor-pointer p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive',
-                    'opacity-100 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100'
-                  )}
-                  onClick={() => onRemove(item.id)}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  disabled={loading}
-                  aria-label="Delete"
-                >
-                  <Trash2 className="size-3.5" aria-hidden />
-                </Button>
+                <div className="flex h-5 shrink-0 items-center">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className={cn(
+                      'size-6 shrink-0 cursor-pointer p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive',
+                      'opacity-100 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100'
+                    )}
+                    onClick={() => onRemove(item.id)}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    disabled={loading}
+                    aria-label="Delete"
+                  >
+                    <Trash2 className="size-3.5" aria-hidden />
+                  </Button>
+                </div>
               </li>
             )
           })}
