@@ -67,6 +67,20 @@ function typeOptionLabel(session: DiarySessionTemplate, mode: DiarySessionMode):
   return mode.label || mode.id
 }
 
+
+function typeMetaForItem(
+  item: DiaryAccomplishment,
+  sessions: DiarySessionTemplate[]
+): string | null {
+  if (!item.sessionId) return null
+  const session = sessions.find((s) => s.id === item.sessionId)
+  if (!session) return null
+  const modes = Array.isArray(session.modes) ? session.modes : []
+  const mode = item.modeId ? modes.find((m) => m.id === item.modeId) : null
+  if (mode) return typeOptionLabel(session, mode)
+  return session.title
+}
+
 function safeUrlHost(url: unknown): string {
   if (typeof url !== 'string' || !url.trim()) return ''
   try {
@@ -491,7 +505,7 @@ export function DiaryView(): React.JSX.Element {
             ) : null}
           </div>
 
-          <div className="rounded-2xl bg-card px-3 py-2.5 ring-1 ring-border/50">
+          <div className="border-b border-border/50 px-0.5 pb-2">
             <Input
               id={plannedInputId}
               value={plannedDraft}
@@ -507,7 +521,7 @@ export function DiaryView(): React.JSX.Element {
               }}
               placeholder="Something to do…"
               aria-label="Add planned"
-              className="h-9 w-full border-0 bg-transparent px-0 text-[13.5px] shadow-none focus-visible:ring-0"
+              className="h-9 w-full min-w-0 border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
               disabled={loading}
             />
           </div>
@@ -516,6 +530,7 @@ export function DiaryView(): React.JSX.Element {
             title="Planned"
             emptyHint="Nothing planned"
             items={planned}
+            sessions={sessions}
             loading={loading}
             selectedId={selectedId}
             onSelect={setSelectedId}
@@ -528,8 +543,10 @@ export function DiaryView(): React.JSX.Element {
             title="Done"
             emptyHint="Nothing logged yet"
             items={done}
+            sessions={sessions}
             loading={loading}
             doneList
+            collapsible
             selectedId={selectedId}
             onSelect={setSelectedId}
             onToggle={toggleAccomplishment}
@@ -591,6 +608,41 @@ export function DiaryView(): React.JSX.Element {
   )
 }
 
+function CompletionCircle({
+  done,
+  disabled,
+  onToggle,
+  label
+}: {
+  done: boolean
+  disabled?: boolean
+  onToggle: () => void
+  label: string
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      className={cn(
+        'flex size-3.5 shrink-0 cursor-pointer items-center justify-center rounded-full',
+        done
+          ? 'bg-[#8ECCFA]/45 text-foreground'
+          : 'ring-1 ring-muted-foreground/35 hover:ring-foreground/50'
+      )}
+      onClick={(e) => {
+        e.stopPropagation()
+        onToggle()
+      }}
+      onMouseDown={(e) => e.stopPropagation()}
+      disabled={disabled}
+      aria-checked={done}
+      aria-label={label}
+      role="checkbox"
+    >
+      {done ? <Check className="size-2" strokeWidth={2.75} aria-hidden /> : null}
+    </button>
+  )
+}
+
 function SelectedDetail({
   item,
   sessions,
@@ -615,31 +667,41 @@ function SelectedDetail({
     item.sessionId && item.modeId ? `${item.sessionId}:${item.modeId}` : null
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-6" style={{ width: '100%', maxWidth: '100%' }}>
-      <div className="w-full min-w-0">
-        <label htmlFor={titleId} className="sr-only">
-          Title
-        </label>
-        <Input
-          id={titleId}
-          value={item.text}
-          onChange={(e) => onRename(e.target.value)}
-          placeholder="Name this…"
-          className={cn(
-            'h-auto min-h-10 w-full min-w-0 border-0 bg-transparent px-0 py-1',
-            'text-2xl font-semibold tracking-tight shadow-none',
-            'placeholder:text-muted-foreground/45 focus-visible:ring-0'
-          )}
-        />
+    <div className="flex w-full min-w-0 flex-col gap-6">
+      <div className="flex w-full min-w-0 items-start gap-3">
+        <div className="pt-2.5">
+          <CompletionCircle
+            done={done}
+            onToggle={onToggle}
+            label={done ? 'Mark planned' : 'Mark done'}
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <label htmlFor={titleId} className="sr-only">
+            Title
+          </label>
+          <Input
+            id={titleId}
+            value={item.text}
+            onChange={(e) => onRename(e.target.value)}
+            placeholder="Name this…"
+            className={cn(
+              'h-auto min-h-10 w-full min-w-0 border-0 bg-transparent px-0 py-1',
+              'text-2xl font-semibold tracking-tight shadow-none',
+              'placeholder:text-muted-foreground/45 focus-visible:ring-0',
+              done && 'text-muted-foreground'
+            )}
+          />
+        </div>
       </div>
 
-      <section className="w-full space-y-3">
+      <section className="w-full min-w-0 space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-[12px] font-medium text-muted-foreground">Type</p>
+          <p className="text-xs font-medium text-muted-foreground">Type</p>
           {item.sessionId ? (
             <button
               type="button"
-              className="cursor-pointer text-[12px] text-muted-foreground hover:text-foreground"
+              className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
               onClick={onClearSession}
             >
               Clear type
@@ -651,19 +713,19 @@ function SelectedDetail({
             No session templates yet — check diary/sessions/ in your data folder.
           </p>
         ) : (
-          <ul className="flex w-full flex-col gap-2">
+          <ul className="flex w-full min-w-0 flex-col gap-2">
             {typeOptions.map(({ key, session, mode }) => {
               const kind = mode.kind ?? session.kind
               const KindGlyph = sessionKindIcon(kind)
               const active = selectedKey === key
               const host = safeUrlHost(mode.url)
               return (
-                <li key={key} className="w-full">
+                <li key={key} className="w-full min-w-0">
                   <button
                     type="button"
                     disabled={starting}
                     className={cn(
-                      'flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border',
+                      'flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-border',
                       'bg-card px-4 py-3.5 text-left transition-colors hover:bg-muted/40',
                       'disabled:cursor-not-allowed disabled:opacity-60',
                       active && 'border-[#8ECCFA]/80 bg-[#8ECCFA]/10'
@@ -677,7 +739,7 @@ function SelectedDetail({
                       <span className="block text-[15px] font-medium">
                         {typeOptionLabel(session, mode)}
                       </span>
-                      <span className="block text-[12px] text-muted-foreground">
+                      <span className="block text-xs text-muted-foreground">
                         {modeKindLabel(kind)}
                         {host ? ` · ${host}` : ''}
                       </span>
@@ -689,12 +751,6 @@ function SelectedDetail({
           </ul>
         )}
       </section>
-
-      <div className="flex w-full flex-wrap gap-2 border-t border-border/60 pt-4">
-        <Button type="button" className="h-10 cursor-pointer rounded-xl px-4" onClick={onToggle}>
-          {done ? 'Move to Planned' : 'Mark done'}
-        </Button>
-      </div>
     </div>
   )
 }
@@ -703,8 +759,10 @@ interface AccomplishmentSectionProps {
   title: string
   emptyHint: string
   items: DiaryAccomplishment[]
+  sessions: DiarySessionTemplate[]
   loading: boolean
   doneList?: boolean
+  collapsible?: boolean
   selectedId: string | null
   onSelect: (id: string) => void
   onToggle: (id: string) => void
@@ -716,8 +774,10 @@ function AccomplishmentSection({
   title,
   emptyHint,
   items,
+  sessions,
   loading,
   doneList = false,
+  collapsible = false,
   selectedId,
   onSelect,
   onToggle,
@@ -725,28 +785,41 @@ function AccomplishmentSection({
   onRemove
 }: AccomplishmentSectionProps): React.JSX.Element {
   const dragIdRef = useRef<string | null>(null)
+  const [expanded, setExpanded] = useState(!collapsible)
 
   return (
-    <section className="space-y-2.5">
+    <section className="w-full min-w-0 space-y-1">
       <div className="flex items-baseline justify-between gap-3 px-0.5">
-        <h2 className="text-[12px] font-medium text-muted-foreground">{title}</h2>
+        {collapsible ? (
+          <button
+            type="button"
+            className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+          >
+            {expanded ? '▾' : '▸'} {title}
+          </button>
+        ) : (
+          <h2 className="text-xs font-medium text-muted-foreground">{title}</h2>
+        )}
         {items.length > 0 ? (
           <span className="text-[11px] tabular-nums text-muted-foreground/80">{items.length}</span>
         ) : null}
       </div>
 
-      {items.length === 0 ? (
+      {!expanded ? null : items.length === 0 ? (
         doneList ? (
-          <div className="flex min-h-[4.5rem] items-center justify-center rounded-2xl border border-dashed border-border/80 px-4 py-5">
-            <p className="text-center text-sm text-muted-foreground">{emptyHint}</p>
+          <div className="flex min-h-[3.5rem] items-center px-0.5 py-3">
+            <p className="text-sm text-muted-foreground">{emptyHint}</p>
           </div>
         ) : (
-          <p className="px-0.5 text-sm text-muted-foreground">{emptyHint}</p>
+          <p className="px-0.5 py-2 text-sm text-muted-foreground">{emptyHint}</p>
         )
       ) : (
-        <ul className="space-y-2">
+        <ul className="w-full min-w-0">
           {items.map((item) => {
             const active = selectedId === item.id
+            const meta = typeMetaForItem(item, sessions)
             return (
               <li
                 key={item.id}
@@ -771,39 +844,38 @@ function AccomplishmentSection({
                   dragIdRef.current = null
                 }}
                 className={cn(
-                  'group flex items-center gap-2 rounded-2xl px-2.5 py-2 transition-colors',
-                  'bg-card/80 ring-1 ring-border/40',
-                  active && 'ring-[#8ECCFA]/70 bg-[#8ECCFA]/10',
-                  doneList && !active && 'bg-card/50',
+                  'group flex w-full min-w-0 items-start gap-3 border-b border-border/40 px-1 py-2.5 last:border-b-0',
+                  'transition-colors',
+                  active && 'rounded-lg border-b-transparent bg-[#8ECCFA]/12',
+                  doneList && !active && 'opacity-70',
                   !loading && 'cursor-grab active:cursor-grabbing'
                 )}
               >
+                <div className="pt-0.5">
+                  <CompletionCircle
+                    done={doneList}
+                    disabled={loading}
+                    onToggle={() => onToggle(item.id)}
+                    label={doneList ? 'Mark planned' : 'Mark done'}
+                  />
+                </div>
                 <button
                   type="button"
-                  className={cn(
-                    'flex size-3.5 shrink-0 cursor-pointer items-center justify-center rounded-full',
-                    doneList
-                      ? 'bg-[#8ECCFA]/35 text-foreground'
-                      : 'ring-1 ring-muted-foreground/30 hover:ring-foreground/40'
-                  )}
-                  onClick={() => onToggle(item.id)}
-                  disabled={loading}
-                  aria-checked={doneList}
-                  aria-label={doneList ? 'Mark planned' : 'Mark done'}
-                  role="checkbox"
-                >
-                  {doneList ? <Check className="size-2" strokeWidth={2.75} aria-hidden /> : null}
-                </button>
-                <button
-                  type="button"
-                  className={cn(
-                    'min-h-8 min-w-0 flex-1 cursor-pointer truncate text-left text-[13.5px] leading-snug',
-                    doneList && 'text-muted-foreground'
-                  )}
+                  className="min-w-0 flex-1 cursor-pointer text-left"
                   onClick={() => onSelect(item.id)}
                   disabled={loading}
                 >
-                  {item.text || 'Untitled'}
+                  <span
+                    className={cn(
+                      'block truncate text-sm leading-snug',
+                      doneList && 'text-muted-foreground line-through decoration-muted-foreground/40'
+                    )}
+                  >
+                    {item.text || 'Untitled'}
+                  </span>
+                  {meta ? (
+                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">{meta}</span>
+                  ) : null}
                 </button>
                 <Button
                   type="button"
@@ -814,6 +886,7 @@ function AccomplishmentSection({
                     'opacity-100 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100'
                   )}
                   onClick={() => onRemove(item.id)}
+                  onMouseDown={(e) => e.stopPropagation()}
                   disabled={loading}
                   aria-label="Delete"
                 >
