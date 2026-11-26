@@ -87,8 +87,8 @@ export function SettingsView({
           </nav>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-auto">
-          <div className="box-border w-full max-w-3xl px-4 py-6 md:px-8 md:py-8">
+        <div className="min-h-0 min-w-0 w-full flex-1 overflow-auto">
+          <div className="box-border w-full min-w-0 max-w-3xl px-4 py-6 md:px-8 md:py-8">
             {section === 'general' ? (
               <GeneralPage
                 dataRoot={dataRoot}

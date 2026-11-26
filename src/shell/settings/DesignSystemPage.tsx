@@ -116,8 +116,8 @@ const SEMANTIC = [
 
 export function DesignSystemPage(): React.JSX.Element {
   return (
-    <div className="flex flex-col gap-10">
-      <header className="space-y-1">
+    <div className="flex w-full min-w-0 flex-col gap-10">
+      <header className="min-w-0 space-y-1">
         <h2 className="text-xl font-medium leading-xl">Design System</h2>
         <p className="text-sm text-muted-foreground">
           Geist via Google Fonts · Tailwind / shadcn type scale · Grabbit color tokens
@@ -224,7 +224,10 @@ export function DesignSystemPage(): React.JSX.Element {
         />
       </SinkSection>
 
-      <SinkSection title="Spacing" description="4pt grid — --grabbit-space-*">
+      <SinkSection
+        title="Spacing"
+        description="4pt grid via --grabbit-space-* (not Tailwind --spacing-md — that collapses max-w-md)."
+      >
         <div className="flex flex-wrap items-end gap-4">
           {SPACES.map((space) => (
             <div key={space.name} className="flex flex-col items-center gap-2">
@@ -270,10 +273,15 @@ export function DesignSystemPage(): React.JSX.Element {
       </SinkSection>
 
       <SinkSection title="Fields" description="Input and Textarea — font-normal on Geist.">
-        <div className="max-w-md space-y-3">
-          <Input placeholder="Text input" />
-          <Input type="password" placeholder="Password" defaultValue="secret-demo" />
-          <Textarea placeholder="Multiline notes…" rows={3} />
+        <div className="w-full min-w-0 max-w-md space-y-3">
+          <Input placeholder="Text input" className="w-full min-w-0" />
+          <Input
+            type="password"
+            placeholder="Password"
+            defaultValue="secret-demo"
+            className="w-full min-w-0"
+          />
+          <Textarea placeholder="Multiline notes…" rows={3} className="w-full min-w-0" />
         </div>
       </SinkSection>
 
@@ -282,10 +290,9 @@ export function DesignSystemPage(): React.JSX.Element {
           <pre className="font-mono text-xs leading-relaxed text-foreground">
             {`--grabbit-font-sans: 'Geist', …   /* Google Fonts */
 --grabbit-type-base / leading-base   /* 1rem / 1.5rem */
---grabbit-type-body-md               /* = base */
---grabbit-weight-body-md: 400
---grabbit-leading-body-md: 1.5rem
-text-body-md font-body-md leading-body-md`}
+--grabbit-type-body-md               /* = base @ 400 */
+--grabbit-space-*                    /* use CSS vars — do NOT map to --spacing-md */
+max-w-md → --container-md (28rem)    /* never spacing-md (12px) */`}
           </pre>
         </div>
       </SinkSection>
@@ -303,12 +310,12 @@ function SinkSection({
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <section className="space-y-3">
-      <div className="space-y-0.5">
+    <section className="w-full min-w-0 space-y-3">
+      <div className="min-w-0 space-y-0.5">
         <h3 className="text-sm font-medium leading-sm">{title}</h3>
         <p className="text-sm text-muted-foreground">{description}</p>
       </div>
-      {children}
+      <div className="w-full min-w-0">{children}</div>
     </section>
   )
 }
