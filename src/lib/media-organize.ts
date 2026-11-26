@@ -1,10 +1,18 @@
-import type { MediaItem, MediaKind, MediaOrganizeSuggestion } from '../types/media'
+import type {
+  MediaEntry,
+  MediaItem,
+  MediaKind,
+  MediaOrganizeSuggestion
+} from '../types/media'
 
 const KIND_FOLDER: Record<MediaKind, string> = {
-  image: 'images',
-  audio: 'music',
-  video: 'videos'
+  image: 'Photos',
+  audio: 'Music',
+  video: 'Videos'
 }
+
+const INBOX_HINT = /^(0_?inbox|inbox|downloads?|desktop|unsorted|tmp|temp)$/i
+const NOISY_NAME = /^(IMG_|DSC_|DCIM|Screenshot|Screen Shot|VID_|MOV_|DSCN)/i
 
 export function cleanMediaBaseName(name: string): string {
   const withoutExt = name.includes('.') ? name.replace(/\.[^.]+$/, '') : name
@@ -17,73 +25,86 @@ export function cleanMediaBaseName(name: string): string {
   return cleaned || 'untitled'
 }
 
-export function kindFolderForMedia(kind: MediaKind): string {
-  return `media/${KIND_FOLDER[kind]}`
-}
-
 export function mediaExtname(name: string): string {
   const i = name.lastIndexOf('.')
   if (i <= 0) return ''
   return name.slice(i).toLowerCase()
 }
 
-export function mediaBasename(pathOrName: string, ext?: string): string {
-  const base = pathOrName.includes('/')
-    ? pathOrName.slice(pathOrName.lastIndexOf('/') + 1)
-    : pathOrName
-  if (ext && base.toLowerCase().endsWith(ext.toLowerCase())) {
-    return base.slice(0, base.length - ext.length)
-  }
-  return base
+export function parentMediaFolder(relativePath: string): string {
+  const normalized = relativePath.replace(/\\/g, '/')
+  const idx = normalized.lastIndexOf('/')
+  return idx < 0 ? '' : normalized.slice(0, idx)
 }
 
-/** Current kind-bucket under media/, if the file sits in images|music|videos. */
-export function currentMediaKindBucket(relativePath: string): string | null {
-  const parts = relativePath.replace(/\\/g, '/').split('/')
-  if (parts[0] !== 'media' || parts.length < 3) return null
-  const bucket = parts[1]
-  if (bucket === 'images' || bucket === 'music' || bucket === 'videos') {
-    return `media/${bucket}`
+function joinMediaPath(folder: string, name: string): string {
+  const f = folder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+  return f ? `${f}/${name}` : name
+}
+
+function uniquePath(
+  folder: string,
+  base: string,
+  ext: string,
+  existingPaths: string[],
+  keepPath: string
+): { name: string; path: string } {
+  const taken = new Set(existingPaths.filter((p) => p !== keepPath))
+  let suggestedName = `${base}${ext}`
+  let suggestedPath = joinMediaPath(folder, suggestedName)
+  if (!taken.has(suggestedPath)) return { name: suggestedName, path: suggestedPath }
+  for (let i = 2; i < 100; i++) {
+    suggestedName = `${base}-${i}${ext}`
+    suggestedPath = joinMediaPath(folder, suggestedName)
+    if (!taken.has(suggestedPath)) return { name: suggestedName, path: suggestedPath }
   }
+  return { name: suggestedName, path: suggestedPath }
+}
+
+function entryAsMediaKind(kind: MediaEntry['kind']): MediaKind | null {
+  if (kind === 'image' || kind === 'audio' || kind === 'video') return kind
   return null
 }
 
 /**
- * Heuristic rename/move proposal (Grabbit-style fallback when AI is stubbed).
- * Pure — does not touch the filesystem.
+ * Heuristic rename / optional folder move for an iCloud Drive media file.
+ * Pure — never touches the filesystem. Never suggests deletion.
  */
-export function heuristicMediaOrganize(
-  item: MediaItem,
+export function heuristicMediaOrganizeEntry(
+  entry: MediaEntry,
   existingPaths: string[] = []
-): MediaOrganizeSuggestion {
-  const ext = mediaExtname(item.name) || mediaExtname(item.path)
-  const cleaned = cleanMediaBaseName(item.name)
-  const targetFolder = kindFolderForMedia(item.kind)
-  const currentBucket = currentMediaKindBucket(item.path)
-  let suggestedName = `${cleaned}${ext}`
-  let suggestedPath = `${targetFolder}/${suggestedName}`
+): MediaOrganizeSuggestion | null {
+  const kind = entryAsMediaKind(entry.kind)
+  if (!kind) return null
 
-  const taken = new Set(existingPaths.filter((p) => p !== item.path))
-  if (taken.has(suggestedPath)) {
-    const stem = cleaned
-    for (let i = 2; i < 100; i++) {
-      const candidateName = `${stem}-${i}${ext}`
-      const candidatePath = `${targetFolder}/${candidateName}`
-      if (!taken.has(candidatePath)) {
-        suggestedName = candidateName
-        suggestedPath = candidatePath
-        break
-      }
-    }
+  const ext = mediaExtname(entry.name) || mediaExtname(entry.path)
+  const cleaned = cleanMediaBaseName(entry.name)
+  const currentFolder = parentMediaFolder(entry.path)
+  const top = currentFolder.split('/')[0] || currentFolder
+  const noisy = NOISY_NAME.test(entry.name) || /\s{2,}|\s/.test(entry.name.replace(/\.[^.]+$/, ''))
+  const inInbox = !currentFolder || INBOX_HINT.test(top)
+
+  let suggestedFolder = currentFolder
+  if (inInbox && noisy) {
+    suggestedFolder = KIND_FOLDER[kind]
   }
 
-  const misplaced = currentBucket !== null && currentBucket !== targetFolder
-  const renamed = suggestedName !== item.name
+  const { name: suggestedName, path: suggestedPath } = uniquePath(
+    suggestedFolder,
+    cleaned,
+    ext,
+    existingPaths,
+    entry.path
+  )
+
+  const renamed = suggestedName !== entry.name
+  const moved = suggestedPath !== entry.path && parentMediaFolder(suggestedPath) !== currentFolder
+
   let rationale: string
-  if (misplaced && renamed) {
-    rationale = `Move into ${KIND_FOLDER[item.kind]} and tidy the filename (heuristic).`
-  } else if (misplaced) {
-    rationale = `This ${item.kind} belongs under ${targetFolder}/ (heuristic).`
+  if (moved && renamed) {
+    rationale = `Rename and move into ${suggestedFolder || 'Drive root'} (heuristic).`
+  } else if (moved) {
+    rationale = `Organize into ${suggestedFolder}/ (heuristic).`
   } else if (renamed) {
     rationale = 'Tidy the filename for consistency (heuristic).'
   } else {
@@ -91,21 +112,49 @@ export function heuristicMediaOrganize(
   }
 
   return {
-    path: item.path,
+    path: entry.path,
     suggestedName,
-    suggestedFolder: targetFolder,
+    suggestedFolder: suggestedFolder || '(Drive root)',
     suggestedPath,
     rationale,
     provider: 'heuristic'
   }
 }
 
-/** Parse AI JSON organize reply into a suggestion, or null. */
-export function parseAiMediaOrganize(
-  text: string,
+/** @deprecated Prefer heuristicMediaOrganizeEntry — legacy data-root media/ helper. */
+export function heuristicMediaOrganize(
   item: MediaItem,
   existingPaths: string[] = []
+): MediaOrganizeSuggestion {
+  const entry: MediaEntry = {
+    path: item.path,
+    name: item.name,
+    kind: item.kind,
+    size: item.size,
+    mtime: item.mtime,
+    cloud: 'local',
+    url: item.url
+  }
+  return (
+    heuristicMediaOrganizeEntry(entry, existingPaths) ?? {
+      path: item.path,
+      suggestedName: item.name,
+      suggestedFolder: parentMediaFolder(item.path) || '(Drive root)',
+      suggestedPath: item.path,
+      rationale: 'No change',
+      provider: 'heuristic'
+    }
+  )
+}
+
+/** Parse AI JSON organize reply into a suggestion, or null. Never invents deletes. */
+export function parseAiMediaOrganize(
+  text: string,
+  item: Pick<MediaEntry, 'path' | 'name' | 'kind'>,
+  existingPaths: string[] = []
 ): MediaOrganizeSuggestion | null {
+  const kind = entryAsMediaKind(item.kind)
+  if (!kind) return null
   const match = text.match(/\{[\s\S]*\}/)
   if (!match) return null
   try {
@@ -118,45 +167,40 @@ export function parseAiMediaOrganize(
 
     const ext = mediaExtname(item.name) || mediaExtname(item.path)
     const base = cleanMediaBaseName(parsed.name.trim().replace(/\.[^.]+$/, ''))
-    let folder = kindFolderForMedia(item.kind)
+    const currentFolder = parentMediaFolder(item.path)
+
+    let suggestedFolder = currentFolder
     if (typeof parsed.folder === 'string' && parsed.folder.trim()) {
       const normalized = parsed.folder
         .trim()
         .replace(/\\/g, '/')
         .replace(/^\/+|\/+$/g, '')
-        .replace(/^media\//, '')
-      const first = normalized.split('/')[0]
-      if (first === 'images' || first === 'music' || first === 'videos') {
-        const project = normalized.split('/').slice(1, 2)[0]
-        const safeProject = project ? cleanMediaBaseName(project).toLowerCase() : ''
-        folder = safeProject ? `media/${first}/${safeProject}` : `media/${first}`
-      }
+        .replace(/\.\./g, '')
+      const parts = normalized
+        .split('/')
+        .map((p) => cleanMediaBaseName(p))
+        .filter(Boolean)
+        .slice(0, 4)
+      if (parts.length > 0) suggestedFolder = parts.join('/')
     }
 
-    let suggestedName = `${base}${ext}`
-    let suggestedPath = `${folder}/${suggestedName}`
-    const taken = new Set(existingPaths.filter((p) => p !== item.path))
-    if (taken.has(suggestedPath)) {
-      for (let i = 2; i < 100; i++) {
-        const candidateName = `${base}-${i}${ext}`
-        const candidatePath = `${folder}/${candidateName}`
-        if (!taken.has(candidatePath)) {
-          suggestedName = candidateName
-          suggestedPath = candidatePath
-          break
-        }
-      }
-    }
+    const { name: suggestedName, path: suggestedPath } = uniquePath(
+      suggestedFolder,
+      base,
+      ext,
+      existingPaths,
+      item.path
+    )
 
     return {
       path: item.path,
       suggestedName,
-      suggestedFolder: folder,
+      suggestedFolder: suggestedFolder || '(Drive root)',
       suggestedPath,
       rationale:
         typeof parsed.rationale === 'string' && parsed.rationale.trim()
           ? parsed.rationale.trim()
-          : 'AI organize suggestion',
+          : 'AI rename / organize suggestion',
       provider: 'ai'
     }
   } catch {

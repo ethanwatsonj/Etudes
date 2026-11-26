@@ -67,7 +67,8 @@ export interface MediaRootInfo {
 }
 
 /**
- * Grabbit-like organize proposal for `{dataRoot}/media/`. Never applied until Accept.
+ * Grabbit-like rename / organize proposal for a file under the iCloud Drive root.
+ * Never applied until Accept. Suggestions never include delete/trash.
  */
 export interface MediaOrganizeSuggestion {
   path: string

@@ -15,6 +15,7 @@ import {
   Play,
   Repeat,
   Search,
+  Sparkles,
   Square
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -26,7 +27,8 @@ import type {
   MediaBrowseResult,
   MediaEntry,
   MediaEntryKind,
-  MediaFilter
+  MediaFilter,
+  MediaOrganizeSuggestion
 } from '@/types/media'
 
 const FILTERS: { id: MediaFilter; label: string }[] = [
@@ -382,18 +384,107 @@ function AudioPreview({
   )
 }
 
+function OrganizeSuggestPanel({
+  suggestion,
+  busy,
+  error,
+  onAccept,
+  onDismiss
+}: {
+  suggestion: MediaOrganizeSuggestion
+  busy: boolean
+  error: string | null
+  onAccept: () => void
+  onDismiss: () => void
+}): React.JSX.Element {
+  const renameOnly = suggestion.path === suggestion.suggestedPath
+  return (
+    <div className="space-y-3 rounded-xl border border-border/80 bg-background/80 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          Suggestion
+        </p>
+        <span className="text-[10px] text-muted-foreground">
+          {suggestion.provider === 'ai' ? 'AI' : 'Heuristic'}
+        </span>
+      </div>
+      <div className="space-y-2 text-[13px]">
+        <div>
+          <p className="text-[11px] text-muted-foreground">Rename</p>
+          <p className="truncate font-medium" title={suggestion.suggestedName}>
+            {suggestion.suggestedName}
+          </p>
+        </div>
+        <div>
+          <p className="text-[11px] text-muted-foreground">Organize</p>
+          <p className="break-all font-mono text-[11px] leading-snug text-foreground">
+            {suggestion.suggestedPath}
+          </p>
+        </div>
+        {suggestion.rationale ? (
+          <p className="text-[12px] leading-snug text-muted-foreground">{suggestion.rationale}</p>
+        ) : null}
+        {renameOnly ? (
+          <p className="text-[11px] text-muted-foreground">Path unchanged — name already tidy.</p>
+        ) : null}
+      </div>
+      {error ? <p className="text-[12px] text-destructive">{error}</p> : null}
+      <div className="flex gap-2">
+        <Button
+          type="button"
+          size="sm"
+          className="h-8 flex-1 cursor-pointer rounded-lg"
+          disabled={busy}
+          onClick={onAccept}
+        >
+          {busy ? 'Applying…' : 'Accept'}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-8 flex-1 cursor-pointer rounded-lg"
+          disabled={busy}
+          onClick={onDismiss}
+        >
+          Dismiss
+        </Button>
+      </div>
+      <p className="text-[10px] leading-snug text-muted-foreground">
+        Applies rename/move only after Accept. Never deletes.
+      </p>
+    </div>
+  )
+}
+
 function PreviewPane({
   item,
   ensuring,
   ensureError,
+  suggestion,
+  suggestBusy,
+  suggestError,
+  applyBusy,
+  applyError,
   onEnsure,
-  onOpenFolder
+  onOpenFolder,
+  onSuggest,
+  onAcceptSuggest,
+  onDismissSuggest
 }: {
   item: MediaEntry | null
   ensuring: boolean
   ensureError: string | null
+  suggestion: MediaOrganizeSuggestion | null
+  suggestBusy: boolean
+  suggestError: string | null
+  applyBusy: boolean
+  applyError: string | null
   onEnsure: () => void
   onOpenFolder: (path: string) => void
+  onSuggest: () => void
+  onAcceptSuggest: () => void
+  onDismissSuggest: () => void
 }): React.JSX.Element {
   if (!item) {
     return (
@@ -448,7 +539,7 @@ function PreviewPane({
         <img
           src={item.url}
           alt={item.name}
-          className="max-h-[min(48vh,380px)] w-full rounded-xl bg-muted/30 object-contain"
+          className="max-h-[min(36vh,280px)] w-full rounded-xl bg-muted/30 object-contain"
         />
       ) : null}
       {item.kind === 'audio' && item.url ? (
@@ -458,7 +549,7 @@ function PreviewPane({
         <video
           controls
           src={item.url}
-          className="max-h-[min(48vh,380px)] w-full rounded-xl bg-black"
+          className="max-h-[min(36vh,280px)] w-full rounded-xl bg-black"
         />
       ) : null}
       {!item.url ? (
@@ -469,7 +560,7 @@ function PreviewPane({
         </div>
       ) : null}
 
-      <div className="mt-auto space-y-1.5 border-t border-border/60 pt-3">
+      <div className="space-y-1.5 border-t border-border/60 pt-3">
         <p className="truncate text-sm font-medium" title={item.name}>
           {item.name}
         </p>
@@ -481,6 +572,30 @@ function PreviewPane({
           </span>
         </div>
       </div>
+
+      {suggestion ? (
+        <OrganizeSuggestPanel
+          suggestion={suggestion}
+          busy={applyBusy}
+          error={applyError}
+          onAccept={onAcceptSuggest}
+          onDismiss={onDismissSuggest}
+        />
+      ) : (
+        <div className="mt-auto space-y-2">
+          {suggestError ? <p className="text-[12px] text-destructive">{suggestError}</p> : null}
+          <Button
+            type="button"
+            variant="secondary"
+            className="h-9 w-full cursor-pointer gap-1.5 rounded-lg"
+            disabled={suggestBusy}
+            onClick={onSuggest}
+          >
+            <Sparkles className="size-3.5" strokeWidth={1.75} aria-hidden />
+            {suggestBusy ? 'Thinking…' : 'Suggest rename / organize'}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }
@@ -525,6 +640,11 @@ export function MediaView(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [ensuring, setEnsuring] = useState(false)
   const [ensureError, setEnsureError] = useState<string | null>(null)
+  const [suggestion, setSuggestion] = useState<MediaOrganizeSuggestion | null>(null)
+  const [suggestBusy, setSuggestBusy] = useState(false)
+  const [suggestError, setSuggestError] = useState<string | null>(null)
+  const [applyBusy, setApplyBusy] = useState(false)
+  const [applyError, setApplyError] = useState<string | null>(null)
 
   const flatMode = filter !== 'all'
   const filterLabel = FILTERS.find((f) => f.id === filter)?.label ?? 'Media'
@@ -598,7 +718,75 @@ export function MediaView(): React.JSX.Element {
 
   useEffect(() => {
     setEnsureError(null)
+    setSuggestion(null)
+    setSuggestError(null)
+    setApplyError(null)
   }, [selectedEntry?.path])
+
+  const runSuggest = async (): Promise<void> => {
+    if (!selectedEntry || selectedEntry.kind === 'folder') return
+    setSuggestBusy(true)
+    setSuggestError(null)
+    setApplyError(null)
+    try {
+      // Prefer local file for AI/heuristic — download cloud placeholders first.
+      if (selectedEntry.cloud === 'cloud' && !selectedEntry.url) {
+        await ensurePath(selectedEntry.path)
+      }
+      const next = await window.etudes.mediaOrganizeSuggest(selectedEntry.path)
+      if (!next) {
+        setSuggestError('No suggestion for this file')
+        setSuggestion(null)
+        return
+      }
+      setSuggestion(next)
+    } catch (err) {
+      setSuggestError(err instanceof Error ? err.message : 'Suggest failed')
+      setSuggestion(null)
+    } finally {
+      setSuggestBusy(false)
+    }
+  }
+
+  const acceptSuggest = async (): Promise<void> => {
+    if (!suggestion) return
+    setApplyBusy(true)
+    setApplyError(null)
+    try {
+      const result = await window.etudes.mediaOrganizeApply(suggestion)
+      if (!result.ok) {
+        setApplyError(result.reason)
+        return
+      }
+      setSuggestion(null)
+      await refreshScoped()
+      // Reselect the new path in the refreshed list when possible.
+      if (flatMode) {
+        setFlatSelected(result.path)
+      } else {
+        const parent = parentFolderLabel(result.path)
+        setScope(parent)
+        const col = await loadColumn(parent, 'all', debouncedQuery)
+        setColumns([
+          {
+            path: col.path,
+            entries: col.entries,
+            selected: result.path
+          }
+        ])
+      }
+    } catch (err) {
+      setApplyError(err instanceof Error ? err.message : 'Apply failed')
+    } finally {
+      setApplyBusy(false)
+    }
+  }
+
+  const dismissSuggest = (): void => {
+    setSuggestion(null)
+    setApplyError(null)
+    void window.etudes.mediaOrganizeDismiss()
+  }
 
   useEffect(() => {
     if (flatMode) return
@@ -908,6 +1096,11 @@ export function MediaView(): React.JSX.Element {
                 item={selectedEntry}
                 ensuring={ensuring}
                 ensureError={ensureError}
+                suggestion={suggestion}
+                suggestBusy={suggestBusy}
+                suggestError={suggestError}
+                applyBusy={applyBusy}
+                applyError={applyError}
                 onEnsure={() => {
                   if (selectedEntry) void ensurePath(selectedEntry.path)
                 }}
@@ -917,6 +1110,9 @@ export function MediaView(): React.JSX.Element {
                   const folder = columns[last]?.entries.find((e) => e.path === path)
                   if (folder) void openFolderInColumn(last, folder)
                 }}
+                onSuggest={() => void runSuggest()}
+                onAcceptSuggest={() => void acceptSuggest()}
+                onDismissSuggest={dismissSuggest}
               />
             </div>
             {!electron ? (

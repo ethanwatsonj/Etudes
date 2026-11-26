@@ -103,7 +103,7 @@ export interface EtudesApi {
   /** Legacy flat list under `{dataRoot}/media/` (organize). */
   mediaList: (filter?: MediaFilter) => Promise<MediaListResult>
   mediaReveal: (relativePath: string) => Promise<boolean>
-  /** Propose rename/move under data-root media/ — never writes until mediaOrganizeApply */
+  /** Propose rename/move under iCloud Drive — never writes until mediaOrganizeApply; never deletes */
   mediaOrganizeSuggest: (relativePath: string) => Promise<MediaOrganizeSuggestion | null>
   mediaOrganizeApply: (suggestion: MediaOrganizeSuggestion) => Promise<MediaOrganizeApplyResult>
   mediaOrganizeDismiss: () => Promise<boolean>

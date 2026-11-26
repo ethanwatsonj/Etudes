@@ -43,7 +43,7 @@ import type {
   MediaOrganizeSuggestion,
   MediaRootInfo
 } from '@/types/media'
-import { heuristicMediaOrganize } from '@/lib/media-organize'
+import { heuristicMediaOrganizeEntry } from '@/lib/media-organize'
 import {
   CONNECTION_PROVIDERS,
   type ConnectionActionResult,
@@ -269,6 +269,16 @@ function seedICloudEntries(): MediaEntry[] {
       mtime: now,
       cloud: 'local',
       url: svgDataUrl('Snap', '#D4D0C8')
+    },
+    {
+      // Noisy camera dump in inbox — Suggest rename/organize demo.
+      path: '0_Inbox/IMG_9082 messy shot.PNG',
+      name: 'IMG_9082 messy shot.PNG',
+      kind: 'image',
+      size: 640,
+      mtime: now,
+      cloud: 'local',
+      url: svgDataUrl('Messy', '#E8C8C8')
     },
     {
       path: '0_Inbox/voice-memo.m4a',
@@ -1174,32 +1184,33 @@ export function createBrowserEtudesApi(): EtudesApi {
     },
 
     mediaOrganizeSuggest: async (relativePath: string) => {
-      if (!store.media) store.media = seedMedia()
-      const item = store.media.find((m) => m.path === relativePath)
-      if (!item) return null
-      return heuristicMediaOrganize(
-        item,
-        store.media.map((m) => m.path)
+      if (!store.icloud) store.icloud = seedICloudEntries()
+      const entry = store.icloud.find((m) => m.path === relativePath)
+      if (!entry || entry.kind === 'folder') return null
+      return heuristicMediaOrganizeEntry(
+        entry,
+        store.icloud.map((m) => m.path)
       )
     },
 
     mediaOrganizeApply: async (suggestion: MediaOrganizeSuggestion) => {
-      if (!store.media) store.media = seedMedia()
+      if (!store.icloud) store.icloud = seedICloudEntries()
       if (!suggestion?.path || !suggestion?.suggestedPath) {
         return { ok: false as const, reason: 'Invalid suggestion' }
       }
-      const from = suggestion.path.replace(/\\/g, '/')
-      const to = suggestion.suggestedPath.replace(/\\/g, '/')
-      if (!from.startsWith('media/') || !to.startsWith('media/') || to.includes('..')) {
-        return { ok: false as const, reason: 'Paths must stay under media/' }
+      const from = suggestion.path.replace(/\\/g, '/').replace(/^\/+/, '')
+      const to = suggestion.suggestedPath.replace(/\\/g, '/').replace(/^\/+/, '')
+      if (!from || !to || from.includes('..') || to.includes('..')) {
+        return { ok: false as const, reason: 'Invalid path' }
       }
-      const idx = store.media.findIndex((m) => m.path === from)
+      const idx = store.icloud.findIndex((m) => m.path === from)
       if (idx < 0) return { ok: false as const, reason: 'Source file not found' }
-      if (from !== to && store.media.some((m) => m.path === to)) {
-        return { ok: false as const, reason: 'Destination already exists' }
+      if (from !== to && store.icloud.some((m) => m.path === to)) {
+        return { ok: false as const, reason: 'Destination already exists — will not overwrite' }
       }
-      const name = to.slice(to.lastIndexOf('/') + 1)
-      store.media[idx] = { ...store.media[idx], path: to, name }
+      // Rename/move only — never delete other entries.
+      const name = to.includes('/') ? to.slice(to.lastIndexOf('/') + 1) : to
+      store.icloud[idx] = { ...store.icloud[idx], path: to, name }
       persist()
       emit('media')
       return { ok: true as const, path: to }
@@ -1302,15 +1313,15 @@ export function createBrowserEtudesApi(): EtudesApi {
       return {
         hasKey: true,
         encryptionAvailable: true,
-        providerReady: false,
-        reason: 'AI provider adapter not wired yet — key is stored in browser mock'
+        providerReady: true,
+        reason: null
       }
     },
 
     aiComplete: async () => {
+      // Browser annotate shell keeps AI complete stubbed (no network). Electron uses Gemini.
       const secrets = loadSecrets()
       if (!secrets['ai.default']?.value) return null
-      // Stub: no vendor call in browser either
       return null
     },
 
